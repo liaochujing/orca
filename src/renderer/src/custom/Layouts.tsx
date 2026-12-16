@@ -1,3 +1,4 @@
+import { panelLock } from '@/custom/desk-actions'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -12,8 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAppStore } from '@/store/index'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { requestDeskPanel } from './DeskPanel'
 import { groupIds, rebind, shapeFor } from './layout-model'
 import { captureLayout } from './desk-layout'
@@ -35,7 +35,13 @@ const options = [
   ['three', '左一右二', PanelRight],
   ['grid', '四宫格', Grid2x2]
 ] as const
-function Layouts({ done, lock }: { done: (ok: boolean) => void; lock: { busy: boolean } }) {
+function Layouts({
+  done,
+  lock
+}: {
+  done: (ok: boolean) => void
+  lock: ReturnType<typeof panelLock>
+}) {
   const [name, setName] = useState('')
   const [filter, setFilter] = useState<'project' | 'template' | 'all'>('project')
   const [error, setError] = useState('')
@@ -43,7 +49,7 @@ function Layouts({ done, lock }: { done: (ok: boolean) => void; lock: { busy: bo
   const [remove, setRemove] = useState('')
   const [book, setBook] = useState(presets)
   const [initial] = useState(captureLayout)
-  const id = useAppStore.getState().activeWorktreeId ?? ''
+  const id = useAppStoreKey('activeWorktreeId') ?? ''
   const tabs = useAppStoreEntry('unifiedTabsByWorktree', id)
   const focus = useAppStoreEntry('activeGroupIdByWorktree', id)
   const groups = useAppStoreEntry('groupsByWorktree', id)
@@ -54,10 +60,10 @@ function Layouts({ done, lock }: { done: (ok: boolean) => void; lock: { busy: bo
   const scope = filter === 'project' ? initial.scope : filter === 'all' ? '*' : '@'
   const visible = book.filter((p) => p.scope === scope)
   async function run(action: () => Promise<void> | void, close = true) {
-    if (lock.busy) {
+    if (lock.busy()) {
       return
     }
-    lock.busy = true
+    lock.change(true)
     setBusy(true)
     setError('')
     setRemove('')
@@ -75,10 +81,9 @@ function Layouts({ done, lock }: { done: (ok: boolean) => void; lock: { busy: bo
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '布局操作失败，请重试')
-    } finally {
-      lock.busy = false
-      setBusy(false)
     }
+    lock.change(false)
+    setBusy(false)
   }
   function swap(other: string) {
     const active = captureLayout()?.shape
@@ -243,11 +248,11 @@ function Layouts({ done, lock }: { done: (ok: boolean) => void; lock: { busy: bo
   )
 }
 export function openLayouts() {
-  const lock = { busy: false }
+  const lock = panelLock()
   return requestDeskPanel<boolean>(
     '窗口与分屏布局',
     '点选即可应用。分屏变少时标签会合并，新增分屏优先复用现有标签。',
     (done) => <Layouts lock={lock} done={done} />,
-    { busy: () => lock.busy }
+    { busy: lock.busy }
   )
 }

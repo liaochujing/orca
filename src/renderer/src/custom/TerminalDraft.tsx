@@ -1,8 +1,9 @@
+import { useAppStore } from '@/store/index'
+import { panelLock } from '@/custom/desk-actions'
 import { useState, useRef } from 'react'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import { resolveProtectedMultilinePasteOptionsForPane } from '@/components/terminal-pane/input/paste/terminal-agent-paste-bracketing'
 import { executeTerminalPaneMenuPasteText } from '@/components/terminal-pane/input/paste/terminal-pane-menu-paste'
 import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/input/terminal-input-host-platform'
@@ -86,7 +87,7 @@ function Editor({
   draft: Draft
   target: TerminalTarget
   finish: (result: boolean) => void
-  lock: { busy: boolean }
+  lock: ReturnType<typeof panelLock>
 }) {
   const [text, setText] = useState(draft.text)
   const [error, setError] = useState('')
@@ -94,16 +95,19 @@ function Editor({
   const input = useRef<HTMLTextAreaElement>(null)
   const remember = () => {
     if (input.current) {
-      draft.text = input.current.value
-      draft.start = input.current.selectionStart
-      draft.end = input.current.selectionEnd
+      drafts.set(target.pane.terminal, {
+        ptyId: target.ptyId,
+        text: input.current.value,
+        start: input.current.selectionStart,
+        end: input.current.selectionEnd
+      })
     }
   }
   async function send(submit: boolean) {
-    if (lock.busy || !text.trim()) {
+    if (lock.busy() || !text.trim()) {
       return
     }
-    lock.busy = true
+    lock.change(true)
     setBusy(true)
     setError('')
     try {
@@ -113,19 +117,21 @@ function Editor({
     } catch (err) {
       setError(err instanceof Error ? err.message : '发送失败，请检查目标终端。')
       setBusy(false)
-    } finally {
-      lock.busy = false
     }
+    lock.change(false)
   }
   return (
     <>
       <Textarea
         ref={input}
         aria-label="终端草稿"
-        className="min-h-48 resize-y leading-relaxed"
+        className="min-h-48 resize-y"
         readOnly={busy}
         value={text}
-        onFocus={(e) => e.currentTarget.setSelectionRange(draft.start, draft.end)}
+        onFocus={(e) => {
+          const saved = drafts.get(target.pane.terminal) ?? draft
+          e.currentTarget.setSelectionRange(saved.start, saved.end)
+        }}
         onChange={(e) => {
           remember()
           setText(e.currentTarget.value)
@@ -177,7 +183,7 @@ export async function editTerminalDraft(target: TerminalTarget | null, addition?
   const old = drafts.get(key)
   const draft: Draft =
     old?.ptyId === target.ptyId ? old : { text: '', start: 0, end: 0, ptyId: target.ptyId }
-  const lock = { busy: false }
+  const lock = panelLock()
   let opened = false
   await requestDeskPanel<boolean>(
     '编辑终端输入',
@@ -192,7 +198,7 @@ export async function editTerminalDraft(target: TerminalTarget | null, addition?
       opened = true
       return <Editor target={target} draft={draft} finish={finish} lock={lock} />
     },
-    { busy: () => lock.busy }
+    { busy: lock.busy }
   )
   return opened
 }

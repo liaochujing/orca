@@ -151,7 +151,7 @@ export function samePlace(a: DeskLocation | null, b: DeskLocation | null) {
     (!a.leafId || !b.leafId || a.leafId === b.leafId)
   )
 }
-function reveal(location: DeskLocation) {
+function revealDeskLocation(location: DeskLocation) {
   const { worktreeId, tabId, host, leafId, createdAt, scroll } = location
   const state = useAppStore.getState()
   const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
@@ -195,13 +195,13 @@ export function navigationQuery(q: Extract<DeskQuery, { kind: 'snapshot' | 'visi
   if (q.kind === 'snapshot') {
     return taskSnapshot()
   }
-  if (deskPanelOpen() || !reveal(q.location)) {
+  if (deskPanelOpen() || !revealDeskLocation(q.location)) {
     return false
   }
   setOrigin(q.back)
   return true
 }
-export async function visit(location: DeskLocation, returning = false) {
+export async function visitDeskLocation(location: DeskLocation, returning = false) {
   const back = returning ? null : (readOrigin() ?? currentLocation())
   const ok = await askWindow(location.key, {
     kind: 'visit',

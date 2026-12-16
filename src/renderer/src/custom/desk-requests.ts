@@ -11,7 +11,7 @@ export type {
   DeskQuery
 } from '../../../shared/window-ownership/desktop-tools'
 const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | null) => void }>()
-async function execute(query: DeskQuery): Promise<DeskAnswer> {
+async function executeDeskQuery(query: DeskQuery): Promise<DeskAnswer> {
   switch (query.kind) {
     case 'move':
       return (await import('./desk-move')).moveFromHere(query)
@@ -24,8 +24,6 @@ async function execute(query: DeskQuery): Promise<DeskAnswer> {
     case 'quote':
     case 'terminals':
       return (await import('./QuoteMenu')).answerTerminalQuery(query)
-    default:
-      return false
   }
 }
 export function listenDeskRequests() {
@@ -37,7 +35,7 @@ export function listenDeskRequests() {
       }
       return
     }
-    void execute(message.query)
+    void executeDeskQuery(message.query)
       .catch(() => false)
       .then((answer) => window.api.ownership?.deskRoute?.(from, { id: message.id, answer }))
       .catch(() => {})
@@ -48,7 +46,7 @@ export async function deskWindows() {
 }
 export async function askWindow(to: string, query: DeskQuery, timeout = 2500) {
   if (to === currentWindowKey()) {
-    return execute(query).catch(() => false)
+    return executeDeskQuery(query).catch(() => false)
   }
   const route = window.api.ownership?.deskRoute
   if (!route) {

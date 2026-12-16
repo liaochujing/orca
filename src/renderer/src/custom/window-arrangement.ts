@@ -8,7 +8,6 @@ import type { DeskShape } from '../../../shared/window-ownership/desktop-tools'
 
 type Override = { source: string; tree: Tree }
 const listeners = new Set<() => void>()
-let revision = 0
 const changes = new Map<string, Override | null>()
 const previous = new Map<string, DeskShape>()
 const history = new Map<string, DeskShape>()
@@ -18,9 +17,6 @@ function subscribe(fn: () => void) {
   return () => {
     listeners.delete(fn)
   }
-}
-function version() {
-  return revision
 }
 function key(id: string) {
   return `orca.custom.arrangement.v1.${JSON.stringify([currentWindowKey(), id])}`
@@ -71,7 +67,6 @@ export function arrange(id: string, tree: Tree) {
   } catch {
     /* Retain this window's in-memory view. */
   }
-  revision++
   for (const fn of listeners) {
     fn()
   }
@@ -123,12 +118,11 @@ function movedBetween(before: DeskShape, after: DeskShape) {
   )
 }
 export function useArrangement(id: string, actual: Tree, active: boolean) {
-  useSyncExternalStore(subscribe, version)
+  const tree = useSyncExternalStore(subscribe, () => shownLayout(id, actual))
   const groups = useAppStoreEntry(
     'groupsByWorktree',
     active && isWindowsDesktopClient() ? id : null
   )
-  const tree = shownLayout(id, actual)
   useEffect(() => {
     if (!active || !isWindowsDesktopClient()) {
       return

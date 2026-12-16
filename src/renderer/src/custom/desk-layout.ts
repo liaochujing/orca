@@ -123,8 +123,7 @@ async function reconcileGroups(id: string, request: Restore) {
     return groupIds(shape.tree).map((key, i) => ({
       id: key,
       tabOrder: shape.tabs[i]!,
-      activeTabId: useAppStore.getState().groupsByWorktree[id]?.find((g) => g.id === key)
-        ?.activeTabId
+      selected: useAppStore.getState().groupsByWorktree[id]?.find((g) => g.id === key)?.activeTabId
     }))
   }
   for (const key of oldIds.filter((k) => !assigned.includes(k))) {
@@ -163,7 +162,7 @@ async function reconcileGroups(id: string, request: Restore) {
         .sort((a, b) => b.tabOrder.length - a.tabOrder.length)[0]
     const tab =
       source?.tabOrder.find((t) => destination.get(t) === key) ??
-      source?.tabOrder.findLast((t) => known.has(t) && t !== source.activeTabId)
+      source?.tabOrder.findLast((t) => known.has(t) && t !== source.selected)
     if (tab) {
       await moveTab(id, tab, key)
     }

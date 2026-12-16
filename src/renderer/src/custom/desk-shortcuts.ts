@@ -1,3 +1,10 @@
+import {
+  openDeskMap,
+  openDeskLayouts,
+  nextDeskTask,
+  deskReturn,
+  openDraft
+} from '@/custom/desk-actions'
 import { installInputCue } from './input-cue'
 import { useEffect } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
@@ -26,19 +33,23 @@ export function useDeskShortcuts() {
       if (e.key === 'F6') {
         e.preventDefault()
         e.stopImmediatePropagation()
-        void import('./MissionControl').then((m) => m.overview())
+        openDeskMap()
         return
       }
       if (e.key === 'F5') {
         e.preventDefault()
         e.stopImmediatePropagation()
-        void import('./Layouts').then((m) => m.openLayouts())
+        openDeskLayouts()
         return
       }
       if (e.key === 'F9' || e.key === 'F10') {
         e.preventDefault()
         e.stopImmediatePropagation()
-        void import('./Queue').then((m) => (e.key === 'F9' ? m.nextTask() : m.returnToOrigin()))
+        if (e.key === 'F9') {
+          nextDeskTask()
+        } else {
+          deskReturn()
+        }
         return
       }
       if (e.key === 'F8') {
@@ -50,7 +61,7 @@ export function useDeskShortcuts() {
         }
         e.preventDefault()
         e.stopImmediatePropagation()
-        void import('./TerminalDraft').then((m) => m.editTerminalDraft(target))
+        openDraft(target)
       }
     }
     const removeCue = installInputCue()

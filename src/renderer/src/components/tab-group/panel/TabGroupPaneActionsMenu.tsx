@@ -1,3 +1,4 @@
+import { openDeskLayouts, openDeskMap } from '@/custom/desk-actions'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { Ellipsis, PanelsTopLeft, X } from 'lucide-react'
@@ -55,17 +56,13 @@ function PaneActionsMenuBody({
   return (
     <>
       {isWindowsDesktopClient() && (
-        <DropdownMenuItem
-          onSelect={() => void import('@/custom/MissionControl').then((m) => m.overview())}
-        >
+        <DropdownMenuItem onSelect={() => openDeskMap()}>
           <PanelsTopLeft />
           多屏总览…
         </DropdownMenuItem>
       )}
       {isWindowsDesktopClient() && (
-        <DropdownMenuItem
-          onSelect={() => void import('@/custom/Layouts').then((m) => m.openLayouts())}
-        >
+        <DropdownMenuItem onSelect={() => openDeskLayouts()}>
           <PanelsTopLeft />
           窗口与分屏布局…
         </DropdownMenuItem>

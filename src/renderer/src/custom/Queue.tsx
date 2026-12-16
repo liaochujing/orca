@@ -3,7 +3,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { requestDeskPanel } from './DeskPanel'
 import { readOrigin } from './return-point'
-import { allViews, currentLocation, samePlace, visit, type WindowView } from './desk-navigation'
+import {
+  allViews,
+  currentLocation,
+  samePlace,
+  visitDeskLocation,
+  type WindowView
+} from './desk-navigation'
 import type { DeskTask, DeskLocation } from '../../../shared/window-ownership/desktop-tools'
 
 export function useViews() {
@@ -11,29 +17,29 @@ export function useViews() {
   const [error, setError] = useState(false)
   useEffect(() => {
     let dead = false
-    let timer: ReturnType<typeof setTimeout>
-    const refresh = async () => {
-      try {
-        const result = await allViews()
-        if (!dead) {
-          setViews(result)
-          setError(result.some((row) => !row.view))
-        }
-      } catch {
-        if (!dead) {
-          setError(true)
-        }
-      }
-      if (!dead) {
-        timer = setTimeout(() => void refresh(), 3000)
-      }
-    }
-    void refresh()
+    const timer = setTimeout(
+      () => {
+        void allViews()
+          .then((result) => {
+            if (!dead) {
+              setViews(result)
+              setError(result.some((row) => !row.view))
+            }
+          })
+          .catch(() => {
+            if (!dead) {
+              setViews([])
+              setError(true)
+            }
+          })
+      },
+      views ? 3000 : 0
+    )
     return () => {
       dead = true
       clearTimeout(timer)
     }
-  }, [])
+  }, [views])
   return { views, error }
 }
 
@@ -70,7 +76,7 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
           <Button
             key={JSON.stringify([location.key, location.tabId, location.leafId])}
             variant="ghost"
-            className="h-auto w-full flex-col items-start gap-1 py-2 text-left"
+            className="h-auto w-full flex-col items-start text-left"
             onClick={() => pick(location)}
           >
             <span className="w-full truncate font-medium">
@@ -99,7 +105,7 @@ export async function openQueue() {
     (pick) => <TaskList pick={pick} />
   )
   if (loc) {
-    await visit(loc)
+    await visitDeskLocation(loc)
   }
 }
 let jumping = false
@@ -119,7 +125,7 @@ export async function nextTask() {
     const index = tasks.findIndex((t) => samePlace(t.location, current))
     const next = tasks[(index + 1) % tasks.length]
     if (next && !samePlace(next.location, current)) {
-      await visit(next.location)
+      await visitDeskLocation(next.location)
     } else {
       toast.info(
         views.some((row) => !row.view) ? '有窗口未响应，请打开队列查看。' : '没有其他待处理的 Agent'
@@ -134,7 +140,7 @@ export async function nextTask() {
 export async function returnToOrigin() {
   const where = readOrigin()
   if (where) {
-    await visit(where, true)
+    await visitDeskLocation(where, true)
   } else {
     toast.info('没有可返回的位置')
   }

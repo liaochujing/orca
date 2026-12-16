@@ -8,7 +8,7 @@ export function previewPaths(paths: string[], allowUpload = false) {
     '请确认转换结果。插入后由你按回车执行。',
     (finish) => (
       <>
-        <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">
+        <pre className="max-h-52 overflow-auto scrollbar-sleek whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">
           {paths.map((path) => shellEscapePath(path, 'posix')).join(' ')}
         </pre>
         <div className="flex flex-wrap justify-end gap-2">

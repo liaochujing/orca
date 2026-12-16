@@ -18,7 +18,7 @@ import type {
   DeskTask
 } from '../../../shared/window-ownership/desktop-tools'
 import { requestDeskPanel } from './DeskPanel'
-import { visit, samePlace } from './desk-navigation'
+import { visitDeskLocation, samePlace } from './desk-navigation'
 import { askWindow } from './desk-requests'
 import { useViews } from './Queue'
 import { ScreenMap } from './ScreenMap'
@@ -81,7 +81,7 @@ function Tile({ group, context }: { group: DeskGroup; context: Context }) {
             }}
             onDragEnd={() => drag(null)}
             onClick={() => choose(task?.location ?? tab)}
-            className={`h-auto w-full min-w-0 flex-col items-start justify-start gap-1 p-2 text-left ${selected ? 'flex-1' : ''}`}
+            className={`h-auto w-full min-w-0 flex-col items-start justify-start text-left ${selected ? 'flex-1' : ''}`}
           >
             <span className="flex w-full min-w-0 items-center gap-2">
               {number > 0 && number <= 9 && <ShortcutKeyCombo keys={[String(number)]} />}
@@ -193,9 +193,10 @@ function Desktop({ finish }: { finish: Select }) {
       } else {
         toast.error('请检查窗口状态。只能移到该工作区支持的目标窗口。')
       }
-    } finally {
-      setMoving(false)
+    } catch {
+      toast.error('标签移动失败')
     }
+    setMoving(false)
   }
   if (!views) {
     return (
@@ -306,6 +307,6 @@ export async function overview() {
     { wide: true }
   )
   if (target) {
-    await visit(target)
+    await visitDeskLocation(target)
   }
 }

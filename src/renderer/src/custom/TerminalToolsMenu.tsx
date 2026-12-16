@@ -1,4 +1,4 @@
-import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipboard/terminal-clipboard-selection-text'
+import { startQuote, openDraft } from '@/custom/desk-actions'
 import { Clipboard, FolderOpen, Pencil, Quote } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import type { TerminalTarget } from './terminal-registry'
@@ -14,8 +14,7 @@ export function TerminalToolsMenu({
       {draftTarget?.pane.terminal.hasSelection() && (
         <DropdownMenuItem
           onSelect={() => {
-            const text = readTerminalClipboardSelection(draftTarget.pane.terminal)
-            void import('./QuoteMenu').then((m) => m.quoteSelection(draftTarget, text))
+            startQuote(draftTarget)
           }}
         >
           <Quote />
@@ -25,7 +24,7 @@ export function TerminalToolsMenu({
       {draftTarget && (
         <DropdownMenuItem
           onSelect={() => {
-            void import('@/custom/TerminalDraft').then((m) => m.editTerminalDraft(draftTarget))
+            openDraft(draftTarget)
           }}
         >
           <Pencil />
