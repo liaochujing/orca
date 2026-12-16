@@ -1,3 +1,5 @@
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { shortAgentTitle, tabDetails } from '@/custom/tab-details'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
@@ -189,7 +191,9 @@ export default function SortableTab({
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
-  const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
+  const enhance = isWindowsDesktopClient() && !!tabAgent
+  const compact = enhance && !tab.customTitle ? shortAgentTitle(displayTitle) : displayTitle
+  const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : compact
   const tabRoot = (
     <div
       ref={setNodeRef}
@@ -313,6 +317,7 @@ export default function SortableTab({
         <div
           ref={renameOwnerRef}
           {...slotProps}
+          data-win-agent-tab={enhance ? '' : undefined}
           onContextMenu={(event) => {
             // The hover card is portalled: React still routes its events through this slot.
             if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
@@ -326,7 +331,10 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
+              showWhenUnclipped={identityDetail !== undefined || enhance}
+              description={
+                enhance ? () => tabDetails(statusTabId, tab.worktreeId, activityStatus) : undefined
+              }
               programNameIsProse={identityDetail !== undefined}
               {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
               programName={

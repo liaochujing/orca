@@ -123,5 +123,7 @@ function TabHoverCardDescription({
   description: string | (() => string) | undefined
 }): React.JSX.Element | null {
   const text = typeof description === 'function' ? description() : description
-  return text ? <div className="break-all text-muted-foreground">{text}</div> : null
+  return text ? (
+    <div className="whitespace-pre-line break-all text-muted-foreground">{text}</div>
+  ) : null
 }

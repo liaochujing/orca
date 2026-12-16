@@ -288,3 +288,18 @@
 [data-split-group][data-unfocused-split-group] > [data-tab-group-body-id] {
   opacity: var(--orca-inactive-split-group-opacity, 0.9);
 }
+
+/* Windows agent tabs retain the shared overflow floor and drag geometry. */
+[data-win-agent-tab][data-active-tab-dock]:not(:has([data-tab-rename-input])) {
+  flex-grow: 1.65;
+}
+[data-win-agent-tab] [data-active='true'] .tab-label {
+  font-weight: 600;
+}
+[data-win-agent-tab] [data-agent-activity-status='permission'] .tab-label {
+  color: var(--agent-question-text);
+  font-weight: 600;
+}
+[data-win-agent-tab] [data-agent-activity-status='failed'] .tab-label {
+  color: var(--destructive);
+}
