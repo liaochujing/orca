@@ -13,6 +13,8 @@ export type {
 const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | null) => void }>()
 async function execute(query: DeskQuery): Promise<DeskAnswer> {
   switch (query.kind) {
+    case 'move':
+      return (await import('./desk-move')).moveFromHere(query)
     case 'layout':
     case 'restore':
       return (await import('./desk-layout')).layoutQuery(query)

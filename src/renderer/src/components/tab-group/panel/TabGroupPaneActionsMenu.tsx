@@ -56,6 +56,14 @@ function PaneActionsMenuBody({
     <>
       {isWindowsDesktopClient() && (
         <DropdownMenuItem
+          onSelect={() => void import('@/custom/MissionControl').then((m) => m.overview())}
+        >
+          <PanelsTopLeft />
+          多屏总览…
+        </DropdownMenuItem>
+      )}
+      {isWindowsDesktopClient() && (
+        <DropdownMenuItem
           onSelect={() => void import('@/custom/Layouts').then((m) => m.openLayouts())}
         >
           <PanelsTopLeft />

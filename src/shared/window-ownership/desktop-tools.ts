@@ -37,12 +37,20 @@ export type DeskTask = {
   detail: string
   since: number
 }
-export type DeskView = { tasks: DeskTask[]; current: DeskLocation | null }
+export type DeskGroup = { id: string; color?: string; active: string | null; tabs: DeskLocation[] }
+export type DeskView = {
+  tasks: DeskTask[]
+  current: DeskLocation | null
+  project: string
+  tree?: TabGroupLayoutNode
+  groups: DeskGroup[]
+}
 export type DeskShape = { tree: TabGroupLayoutNode; tabs: string[][] }
 export type DeskLayout = { scope: string; shape: DeskShape }
 export type DeskQuery =
   | { kind: 'layout' }
   | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
+  | { kind: 'move'; location: DeskLocation; destination: string }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
   | { kind: 'terminals'; worktreeId: string; host: ExecutionHostId }

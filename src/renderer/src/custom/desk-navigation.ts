@@ -1,3 +1,6 @@
+import { selectActiveProjectBadgeInfo } from '@/app-shell/chrome/CollapsedSidebarProjectBadge'
+import { resolveSplitPaneAccentsByGroupId } from '@/components/tab-group/panel/split-pane-accent-colors'
+import { shownLayout } from './window-arrangement'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -117,7 +120,25 @@ export function taskSnapshot(): DeskView {
       since: row.stateChangedAt || row.startedAt
     })
   }
-  return { tasks, current: currentLocation() }
+  const id = state.activeWorktreeId
+  const info = selectActiveProjectBadgeInfo(state)
+  const project = info ? [info.projectName, info.subLabel].filter(Boolean).join(' / ') : 'Orca'
+  const raw = id ? state.layoutByWorktree[id] : null
+  const tree = id && raw ? shownLayout(id, raw) : undefined
+  const palette = resolveSplitPaneAccentsByGroupId(tree)
+  const groups = id
+    ? (state.groupsByWorktree[id] ?? []).map((g) => {
+        const owned = (state.unifiedTabsByWorktree[id] ?? []).filter((t) => t.groupId === g.id)
+        const tabs = owned
+          .sort((a, b) => g.tabOrder.indexOf(a.id) - g.tabOrder.indexOf(b.id))
+          .flatMap((tab) => {
+            const location = locationOf(tab)
+            return location ? [location] : []
+          })
+        return { id: g.id, active: g.activeTabId, color: palette.get(g.id)?.id, tabs }
+      })
+    : []
+  return { tasks, current: currentLocation(), project, tree, groups }
 }
 export function samePlace(a: DeskLocation | null, b: DeskLocation | null) {
   return (

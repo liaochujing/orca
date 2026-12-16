@@ -57,7 +57,7 @@ function pathBasename(rawPath: string): string {
   return sep !== -1 ? trimmed.slice(sep + 1) : trimmed
 }
 
-function selectActiveProjectBadgeInfo(
+export function selectActiveProjectBadgeInfo(
   state: Pick<AppState, (typeof BADGE_STORE_KEYS)[number]>
 ): ProjectBadgeInfo | null {
   const rawActiveId =

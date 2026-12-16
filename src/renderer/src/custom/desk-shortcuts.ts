@@ -23,6 +23,12 @@ export function useDeskShortcuts() {
       ) {
         return
       }
+      if (e.key === 'F6') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        void import('./MissionControl').then((m) => m.overview())
+        return
+      }
       if (e.key === 'F5') {
         e.preventDefault()
         e.stopImmediatePropagation()
