@@ -1,0 +1,196 @@
+#requires -Version 5.1
+param(
+    [ValidateSet('Apply', 'Rollback')][string]$Action = 'Apply',
+    [string]$InstallDir
+)
+$ErrorActionPreference = 'Stop'
+$version = '@VERSION@'
+$archiveHash = '@ARCHIVE@'
+$payloadHash = '@PAYLOAD@'
+$rebuilt = @(@REBUILT@)
+
+function Find-OrcaInstall([string]$path) {
+    if (!$path) {
+        $choices = @(
+            'D:\Orca\App', 'C:\Orca\App', "$env:LOCALAPPDATA\Orca\App",
+            "$env:LOCALAPPDATA\Programs\Orca", "$env:ProgramFiles\Orca"
+        ) | Where-Object { [IO.File]::Exists("$_\Orca.exe") } | Select-Object -Unique
+        if (@($choices).Count -eq 1) {
+            $path = @($choices)[0]
+        } else {
+            $choices | Write-Host
+            $path = Read-Host '请输入 Orca.exe 所在目录，或把 Orca.exe 拖到这里后按回车'
+        }
+    }
+    if (!$path) { throw '未指定安装目录。' }
+    $path = [IO.Path]::GetFullPath($path.Trim().Trim('"')).TrimEnd('\')
+    if ([IO.Path]::GetFileName($path) -eq 'Orca.exe') { $path = [IO.Path]::GetDirectoryName($path) }
+    if ([IO.File]::Exists("$path\App\Orca.exe")) { $path = "$path\App" }
+    if (![IO.File]::Exists("$path\Orca.exe") -or ![IO.File]::Exists("$path\resources\app.asar")) {
+        throw "找不到 Orca.exe 或 resources\app.asar。请核对安装目录 $path"
+    }
+    return $path
+}
+
+function Assert-OrcaClosed([string]$root) {
+    foreach ($proc in [Diagnostics.Process]::GetProcessesByName('Orca')) {
+        if (!$proc.Path -or $proc.Path -eq "$root\Orca.exe") {
+            throw '请完全退出 Orca（包括系统托盘），再运行本脚本。'
+        }
+    }
+}
+
+function Get-Sha256([string]$path) {
+    $stream = [IO.File]::OpenRead($path)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $hash.Dispose() }
+}
+
+# Local hotfixes can differ from the old ASAR manifest. Hash what the user actually has.
+function Get-OutHash([string]$root) {
+    $names = [IO.Directory]::GetFiles($root, '*', [IO.SearchOption]::AllDirectories)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $list = [Text.StringBuilder]::new()
+    foreach ($file in $names) {
+        $null = $list.AppendLine((Get-Sha256 $file) + ' ' + $file.Substring($root.Length))
+    }
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($list.ToString()))) }
+    finally { $hash.Dispose() }
+}
+
+# The executable can report only the major/minor version. Read the actual packaged version.
+function Read-OrcaArchive([string]$path) {
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($path))
+    try {
+        if ($reader.ReadUInt32() -ne 4) { throw '无效的 app.asar 文件。' }
+        $size = $reader.ReadUInt32()
+        if ($size -ne (4 + $reader.ReadUInt32())) { throw '无效的 app.asar 文件头。' }
+        $length = $reader.ReadUInt32()
+        if ($length -gt $size -or $length -gt 32MB) { throw '无法读取 app.asar 目录。' }
+        $header = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($length)) | ConvertFrom-Json
+        $meta = $header.files.'package.json'
+        if (!$meta -or $meta.size -gt 1MB) { throw '无法读取 Orca 版本。' }
+        $reader.BaseStream.Position = 8 + $size + [long]$meta.offset
+        $pkg = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($meta.size)) | ConvertFrom-Json
+        if ($pkg.name -ne 'orca' -or $pkg.version -ne $version) {
+            throw "此更新包仅适用于 Orca $version，当前应用为 $($pkg.name) $($pkg.version)。"
+        }
+        if (!$header.files.out.files.renderer) { throw '缺少 Orca 桌面资源。' }
+        return $header.files.out
+    } finally { $reader.Dispose() }
+}
+
+function Assert-OutFiles($node, [string]$path) {
+    foreach ($child in $node.files.PSObject.Properties) {
+        $item = $child.Value
+        $file = "$path\$($child.Name)"
+        if ($item.files) {
+            Assert-OutFiles $item $file
+        } elseif ($item.unpacked -and (Get-Sha256 $file) -ne $item.integrity.hash) {
+            throw "资源文件校验失败。$file"
+        }
+    }
+}
+
+# Move the archive away first and put the replacement archive in place last.
+function Switch-OrcaBundle([string]$resources, [string]$incoming, [string]$outgoing) {
+    $asar = "$resources\app.asar"
+    $out = "$resources\app.asar.unpacked\out"
+    $movedAsar = $movedOut = $placedOut = $false
+    try {
+        [IO.File]::Move($asar, "$outgoing\app.asar")
+        $movedAsar = $true
+        [IO.Directory]::Move($out, "$outgoing\out")
+        $movedOut = $true
+        [IO.Directory]::Move("$incoming\out", $out)
+        $placedOut = $true
+        [IO.File]::Move("$incoming\app.asar", $asar)
+    } catch {
+        if ($placedOut) { [IO.Directory]::Move($out, "$incoming\out") }
+        if ($movedOut) { [IO.Directory]::Move("$outgoing\out", $out) }
+        if ($movedAsar) { [IO.File]::Move("$outgoing\app.asar", $asar) }
+        throw
+    }
+}
+
+function Update-Orca([string]$root) {
+    Write-Host "Orca $version    $root"
+    Assert-OrcaClosed $root
+    $resources = "$root\resources"
+    $backup = "$resources\_before-$version-$($archiveHash.Substring(0,10))"
+    $payload = "$PSScriptRoot\payload.zip"
+    $live = "$resources\app.asar"
+    $liveHash = Get-Sha256 $live
+    $null = Read-OrcaArchive $live
+    $undo = $Action -eq 'Rollback'
+    if ($undo) {
+        if ($liveHash -ne $archiveHash) { throw '当前客户端与这份更新包不匹配，无法回滚。' }
+        if (![IO.File]::Exists("$backup\original.sha256")) { throw "找不到本机备份 $backup" }
+    } else {
+        if ($liveHash -eq $archiveHash) { Write-Host '已安装此补丁。'; return }
+        if ([IO.Directory]::Exists($backup)) { throw "已有同名备份，已停止。$backup" }
+        if ((Get-Sha256 $payload) -ne $payloadHash) { throw '更新包校验失败，请重新复制并解压。' }
+    }
+    $temp = "$resources\_orca-switch-$([Guid]::NewGuid().ToString('N'))"
+    $null = [IO.Directory]::CreateDirectory($temp)
+    $backupCreated = $false
+    $restored = $false
+    try {
+        if ($undo) {
+            $incoming = $backup
+            $outgoing = $temp
+            $expected, $outHash = [IO.File]::ReadAllLines("$backup\original.sha256")
+        } else {
+            Write-Host '正在解压到临时目录…'
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($payload, $temp)
+            $incoming = $temp
+            $outgoing = $backup
+            $expected = $archiveHash
+            foreach ($child in Get-ChildItem -LiteralPath "$resources\app.asar.unpacked\out" -Force) {
+                if ($rebuilt -notcontains $child.Name) {
+                    Copy-Item -LiteralPath $child.FullName -Destination "$temp\out" -Recurse -Force
+                }
+            }
+        }
+        Write-Host '正在校验应用及全部解包资源…'
+        if ((Get-Sha256 "$incoming\app.asar") -ne $expected) { throw 'app.asar 校验失败。' }
+        if ($undo) {
+            if ((Get-OutHash "$backup\out") -ne $outHash) { throw '备份文件已变化，已停止回滚。' }
+        } else {
+            $tree = Read-OrcaArchive "$incoming\app.asar"
+            Assert-OutFiles $tree "$incoming\out"
+            Write-Host '正在记录更新前的应用文件…'
+            $outHash = Get-OutHash "$resources\app.asar.unpacked\out"
+        }
+        if ((Get-Sha256 $live) -ne $liveHash) { throw '安装文件已变化，请重试。' }
+        Assert-OrcaClosed $root
+        if (!$undo) {
+            $null = New-Item -ItemType Directory -Path $backup
+            $backupCreated = $true
+            [IO.File]::WriteAllLines("$backup\original.sha256", [string[]]@($liveHash, $outHash))
+        }
+        Switch-OrcaBundle $resources $incoming $outgoing
+        if ($undo) {
+            $restored = $true
+            Write-Host '已恢复更新前的客户端，可以启动 Orca。' -ForegroundColor Green
+        } else {
+            Write-Host "更新成功，可以启动 Orca。本机备份保存在 $backup" -ForegroundColor Green
+        }
+    } finally {
+        if (($restored -or $backupCreated) -and
+            ![IO.File]::Exists("$backup\app.asar") -and ![IO.Directory]::Exists("$backup\out")) {
+            [IO.File]::Delete("$backup\original.sha256")
+            [IO.Directory]::Delete($backup)
+        }
+        # Never remove the last copy of a live tree if a move or its recovery failed.
+        if ([IO.File]::Exists($live) -and [IO.Directory]::Exists("$resources\app.asar.unpacked\out")) {
+            Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+try { Update-Orca (Find-OrcaInstall $InstallDir) }
+catch { Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }

@@ -318,6 +318,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo-root", required=True)
     ap.add_argument("--win-resources", required=True)
+    ap.add_argument("--portable-dir", type=Path)
     ap.add_argument("--allow-version-mismatch", action="store_true")
     args = ap.parse_args()
 
@@ -340,7 +341,7 @@ def main() -> int:
         read_asar_entry(base_asar, base_offset, base_header["files"]["package.json"]).decode("utf-8")
     )
     installed_ver = installed_pkg["version"]
-    if installed_ver != repo_ver and not args.allow_version_mismatch:
+    if installed_ver != repo_ver and (args.portable_dir or not args.allow_version_mismatch):
         print(
             f"[ERROR] Version mismatch: repo is v{repo_ver}, Windows install is v{installed_ver}.\n"
             f"        Upgrade Windows Orca or rebase custom branch first (or pass --allow-version-mismatch).",
@@ -492,7 +493,12 @@ def main() -> int:
         f"[PASS] Staged {out_asar} ({out_asar.stat().st_size:,} bytes; "
         f"{verified_packed} packed files verified, {unpacked_count} unpacked files staged)"
     )
-    print(f"[NEXT] Double-click in Windows Explorer: D:\\Orca\\App\\resources\\_patch-{repo_ver}\\apply-patch.bat")
+    if args.portable_dir:
+        from portable_win_patch import package_update
+
+        package_update(stage_dir, args.portable_dir, repo_ver, rebuilt_subtrees, v_header)
+    else:
+        print(f"[NEXT] Double-click in Windows Explorer: {stage_dir / 'apply-patch.bat'}")
     return 0
 
 

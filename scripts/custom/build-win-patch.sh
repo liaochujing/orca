@@ -4,7 +4,7 @@
 # rebuilding only the JS bundles from this custom fork and staging a verified Windows patch.
 #
 # Usage:
-#   ./scripts/custom/build-win-patch.sh [--skip-build] [--full-js] [--win-resources /mnt/d/Orca/App/resources]
+#   ./scripts/custom/build-win-patch.sh [--skip-build] [--full-js] [--win-resources DIR] [--portable-dir DIR]
 
 set -euo pipefail
 
@@ -21,6 +21,7 @@ while [[ $# -gt 0 ]]; do
     --skip-build) SKIP_BUILD=1; shift ;;
     --full-js) FULL_JS=1; shift ;;
     --win-resources) WIN_RESOURCES="$2"; shift 2 ;;
+    --portable-dir) EXTRA_STAGE_ARGS+=("--portable-dir" "$2"); shift 2 ;;
     --allow-version-mismatch) EXTRA_STAGE_ARGS+=("--allow-version-mismatch"); shift ;;
     -h|--help)
       sed -n '2,9p' "$0"
@@ -56,7 +57,7 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
 fi
 
 echo "[INFO] Staging verified Plan B patch for $WIN_RESOURCES ..."
-python3 "$REPO_ROOT/scripts/custom/stage-win-patch.py" \
+python3 -B "$REPO_ROOT/scripts/custom/stage-win-patch.py" \
   --repo-root "$REPO_ROOT" \
   --win-resources "$WIN_RESOURCES" \
   "${EXTRA_STAGE_ARGS[@]}"
