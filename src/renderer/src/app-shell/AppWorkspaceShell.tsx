@@ -1,3 +1,4 @@
+import { useDeskShortcuts } from '@/custom/desk-shortcuts'
 import { DeskPanel } from '@/custom/DeskPanel'
 import { memo, Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -134,6 +135,7 @@ export function AppWorkspaceShell(props: {
   floatingWorkspace: FloatingWorkspacePanelState
 }): React.JSX.Element {
   const t = useTranslate()
+  useDeskShortcuts()
   const { layout, floatingWorkspace } = props
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)

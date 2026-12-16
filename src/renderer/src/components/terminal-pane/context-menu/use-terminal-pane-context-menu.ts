@@ -1,3 +1,4 @@
+import { useDesktopTerminal } from '@/custom/terminal-registry'
 import { terminalPaths } from '@/custom/terminal-paths'
 import type {
   TerminalPaneAgentIdCopy,
@@ -74,6 +75,14 @@ export function useTerminalPaneContextMenu({
   forceBracketedMultilineTextPaste,
   rightClickToPaste
 }: UseTerminalPaneContextMenuDeps): TerminalMenuState {
+  useDesktopTerminal({
+    managerRef,
+    paneTransportsRef,
+    tabId,
+    worktreeId,
+    forceBracketedMultilineTextPaste,
+    onPasteError
+  })
   const contextPaneIdRef = useRef<number | null>(null)
 
   const resolveMenuPane = useCallback((): ManagedPane | null => {

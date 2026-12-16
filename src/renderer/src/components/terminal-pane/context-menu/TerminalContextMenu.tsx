@@ -1,6 +1,8 @@
+import { TerminalToolsMenu } from '@/custom/TerminalToolsMenu'
+import { targetOfPane } from '@/custom/terminal-registry'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { useMemo, useRef } from 'react'
 import {
-  FolderOpen,
   Clipboard,
   Copy,
   Eraser,
@@ -57,6 +59,8 @@ type TerminalContextMenuProps = {
   /** The selection to add and the workspace whose chats can take it; null with no selection. */
   addToChat: { worktreeId: string; quote: string } | null
   onSelectAll: () => void
+  draftPane: ManagedPane | null
+  draftTab: string
   paths?: { open: () => void; paste?: () => void }
   onPaste: () => void
   onSplitRight: () => void
@@ -165,6 +169,8 @@ function TerminalContextMenuItems({
   onCopy,
   addToChat,
   onSelectAll,
+  draftPane,
+  draftTab,
   paths,
   onPaste,
   onSplitRight,
@@ -219,6 +225,7 @@ function TerminalContextMenuItems({
     }),
     [keybindings]
   )
+  const draftTarget = targetOfPane(draftTab, draftPane)
   const showEqualizeShortcut = shortcuts.equalize !== 'Unassigned'
   const showSetTitleShortcut = shortcuts.setTitle !== 'Unassigned'
   const showClearPaneTitleShortcut = shortcuts.clearPaneTitle !== 'Unassigned'
@@ -242,18 +249,7 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}
         <DropdownMenuShortcut>{shortcuts.selectAll}</DropdownMenuShortcut>
       </DropdownMenuItem>
-      {paths?.paste && (
-        <DropdownMenuItem onSelect={paths.paste}>
-          <Clipboard />
-          粘贴为 WSL 路径…
-        </DropdownMenuItem>
-      )}
-      {paths && (
-        <DropdownMenuItem onSelect={paths.open}>
-          <FolderOpen />
-          在资源管理器中打开当前目录
-        </DropdownMenuItem>
-      )}
+      <TerminalToolsMenu draftTarget={draftTarget} paths={paths} />
       <DropdownMenuItem onSelect={onPaste}>
         <Clipboard />
         {t('auto.components.terminal.pane.TerminalContextMenu.0a917b591a', 'Paste')}

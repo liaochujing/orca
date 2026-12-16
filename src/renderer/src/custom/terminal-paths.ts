@@ -1,3 +1,4 @@
+import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getLocalWslDropTarget } from '@/components/terminal-pane/input/file-drop/terminal-drop-local-wsl'
@@ -24,7 +25,7 @@ export function terminalPaths(
   pane: ManagedPane | null,
   cwdMap: PaneCwdMap
 ) {
-  if (!pane || !isWindowsDesktopClient()) {
+  if (!pane || !isWindowsDesktopClient() || paneIsCoveredByNativeChat(pane)) {
     return
   }
   const transport = context.paneTransportsRef.current.get(pane.id)
@@ -59,7 +60,8 @@ export function terminalPaths(
           .some((p) => p.terminal === pane.terminal && p.leafId === pane.leafId) ||
         transport !== context.paneTransportsRef.current.get(pane.id) ||
         transport.getPtyId() !== ptyId ||
-        !transport.isConnected()
+        !transport.isConnected() ||
+        paneIsCoveredByNativeChat(pane)
       ) {
         throw new Error('Terminal changed')
       }
