@@ -333,8 +333,15 @@ def main() -> int:
     unpack_patterns = load_asar_unpack_patterns(repo_root)
     stage_dir = win_res / f"_patch-{repo_ver}"
     if stage_dir.exists():
-        shutil.rmtree(stage_dir)
-    stage_dir.mkdir(parents=True, exist_ok=True)
+        # Clear children instead of rmtree(stage_dir) so Windows Explorer holding
+        # the folder open does not trigger PermissionError on os.rmdir().
+        for child in stage_dir.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    else:
+        stage_dir.mkdir(parents=True, exist_ok=True)
     stage_unpacked = stage_dir / "unpacked"
 
     # Collect preserved files from official base_asar (everything NOT under rebuilt_subtrees)

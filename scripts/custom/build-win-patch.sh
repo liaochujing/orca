@@ -41,7 +41,7 @@ fi
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   if [[ ! -d "$REPO_ROOT/node_modules" ]]; then
     echo "[ERROR] node_modules not found. Install dependencies first:" >&2
-    echo "        pnpm install --frozen-lockfile" >&2
+    echo "        pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages" >&2
     exit 1
   fi
 

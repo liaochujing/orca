@@ -9,7 +9,7 @@ Read `CUSTOMIZATION.md` before syncing upstream, modifying code, or building Win
 
 2. **Two-Tier Customization Tracking (1 change = 1 atomic commit)**:
    - **Class A (Upstream Bug Fixes)**: `fix(scope): ...`, linked to upstream issue/PR (currently `BUG-1`: `stablyai/orca#70999`, `resolveWorkspaceIdentity` for pure-client remote workspaces). Drop via `git rebase --skip` once fixed upstream and archive in `CUSTOMIZATION.md`.
-   - **Class B (Personal UX Preferences)**: `feat(scope): ...` (currently `UX-1`: split terminal right/down opens a split Tab Group with full top tab bar + inherited `cwd` + `waitForEmptyGroupCreated`). Carry forward across rebases.
+   - **Class B (Personal UX Preferences)**: `feat(scope): ...` (currently `UX-1`: split terminal right/down opens a split Tab Group with full top tab bar + inherited `cwd` + `waitForEmptyGroupCreated`; `UX-2`: WSL link reveal-in-Explorer & direct open + clickable Windows drive paths in WSL sessions; see `CUSTOMIZATION.md`). Carry forward across rebases.
    - Keep metadata/doc/script updates in separate `chore(custom): ...` commits.
 
 3. **Typecheck & Build (Plan B Default)**:

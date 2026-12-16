@@ -40,6 +40,7 @@
 | 编号 | Commit 主题 | 涉及文件 | 行为定制说明 |
 | :--- | :--- | :--- | :--- |
 | **UX-1** | `feat(terminal): split terminal into split tab group with top tab bar` | `src/renderer/src/runtime/workspace-layout/commands/empty-group-layout-owner.ts`<br>`src/renderer/src/store/terminals/tabs/creation/terminal-active-workspace-creation.ts`<br>`src/renderer/src/components/terminal-pane/layout/split/terminal-pane-split-with-inherited-cwd.ts` | 1. 将用户触发的“向右拆分终端 / 向下拆分终端”（标签右键、终端右键、`Ctrl+Shift+D`）改走 `openNewTerminalTabInWorkspace()`，直接拆出带完整顶部标签栏（标题、`×`、`+`、可拖放分屏）的独立 **Tab Group**，并继承当前窗格工作目录 `cwd`。<br>2. 在 `empty-group-layout-owner.ts` 增加 `waitForEmptyGroupCreated()`，远程 WSL/副屏场景下等待 `createEmptyGroup` 确认落盘并被窗口 claim 后再发起 `createWebRuntimeSessionTerminal`，消除竞态。 |
+| **UX-2** | `feat(links): reveal WSL files in Explorer and link Windows drive paths in WSL sessions` | `src/shared/remote-runtime/host-catalog/runtime-environments.ts`<br>`src/main/windows/windows-path-access-host.ts`<br>`src/main/ipc/shell/shell-owned-path-target.ts`<br>`src/main/ipc/shell/shell.ts`<br>`src/renderer/src/lib/files/os-open/windows-path-access.ts`<br>`src/renderer/src/lib/files/os-open/local-path-open-guard.ts`<br>`src/renderer/src/runtime/files/reads/runtime-file-wsl-host-open.ts`<br>`src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions.ts`<br>`src/renderer/src/components/terminal-pane/links/files/terminal-folder-open.ts`<br>`src/renderer/src/components/terminal-pane/links/files/terminal-link-handlers.ts`<br>`src/renderer/src/components/terminal-pane/links/files/terminal-file-link-target.ts`<br>`src/renderer/src/components/terminal-pane/host-files/terminal-host-workspace-file.ts`<br>`src/renderer/src/components/native-chat/links/actions/native-chat-file-link-existence.ts`<br>`src/renderer/src/components/terminal-pane/links/files/terminal-file-link-actions-wsl-host.test.ts` | 1. **WSL 链接支持“在文件资源管理器中显示”与本地直开**：识别经本地回环配对的 WSL 环境（`ws://127.0.0.1` / `localhost` / `[::1]`，名为 `WSL`）并自动回退读取 Windows 默认 WSL 发行版；路径自动转换（`/mnt/<drive>/...` 优先转为 `<DRIVE>:\...`，其余 Linux 路径转为 `\\wsl.localhost\<distro>\...`，支持自动展开 `~/...`），并在链接左键菜单中直接提供“在文件资源管理器中显示”与“使用默认应用打开”（无需先下载）；外部 WSL 目录点击也直接用资源管理器打开。<br>2. **WSL 会话中的 Windows 盘符路径可点击触发左键菜单**：在 Terminal（xterm）与 Native Chat 中识别真实存在的 Windows 盘符路径（如 `D:\Orca\...\apply-patch.bat`），绕过远程 WSL `files.resolveTerminalPath` 的 POSIX 误判，直接向本机 Windows 主进程探测存在性并挂载左键打开 / 编辑器 / 资源管理器显示菜单。 |
 
 ### 原生配置偏好（无需改代码，在设置 UI 配置即可）
 
@@ -51,8 +52,8 @@
 
 为了避免拉取 5GB+ 完整历史以及移动端/文档大体积二进制素材，本仓库采用 `--depth=1 --filter=blob:none` + `--cone` 稀疏检出模式：
 
-- **已检出目录**（桌面端开发与编译所需全部源码）：根目录文件、`src/`、`config/`、`resources/`、`skills/`、`.github/`，以及自定义目录 `.agents/`、`.claude/`、`scripts/custom/`。
-- **默认跳过目录**：`mobile/`、`cloud/`、`docs/`、`examples/`、`tests/`、`native/`、`Casks/`。
+- **已检出目录**（桌面端开发、类型检查与方案 B 编译所需全部源码）：根目录文件、`src/`、`cloud/`（`src/main` 类型引用）、`native/`（pnpm workspace 解析所需）、`config/`、`resources/`、`scripts/`、`skills/`、`.github/`，以及自定义目录 `.agents/`、`.claude/`、`scripts/custom/`。
+- **默认跳过目录**：`mobile/`、`docs/`、`examples/`、`tests/`、`Casks/`。
 - 如需额外检出某个目录（例如跑 `tests/` 里的单测）：
   ```bash
   git sparse-checkout add tests
@@ -129,8 +130,8 @@ git rebase --onto "${NEW_TAG}^{commit}" "${OLD_BASE}^{commit}" custom
 ### Rebase 后必做校验
 
 ```bash
-# 若 pnpm-lock.yaml 有变化，更新依赖
-pnpm install --frozen-lockfile
+# 若 pnpm-lock.yaml 有变化，更新依赖（方案 B 在 WSL 只需 JS 构建，用 --ignore-scripts 跳过无用的 120MB Linux Electron 下载）
+pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages
 
 # 类型检查
 pnpm tc:node && pnpm tc:web
@@ -159,7 +160,8 @@ git push --force-with-lease origin custom
    ```bash
    cd ~/code/custom_tool/orca
    ./scripts/custom/sync-upstream.sh vX.Y.Z
-   pnpm install --frozen-lockfile   # 首次或 lockfile 变更时执行
+   # 首次或 lockfile 变更时执行（WSL 方案 B 无需 Linux Electron 二进制，--ignore-scripts 可避免下载 120MB 二进制卡住）
+   pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages
    ```
    > 若本地 `pnpm` 版本低于 `package.json` 的 `packageManager` 声明，可先执行 `corepack enable && corepack prepare --activate` 或通过 `pnpm` 自动切换。
 3. **编译桌面 JS 并生成 Windows 补丁包**：
