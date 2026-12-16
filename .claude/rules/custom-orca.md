@@ -8,8 +8,8 @@ Read `CUSTOMIZATION.md` before syncing upstream, modifying code, or building Win
    - Never edit upstream `AGENTS.md` or `.claude/settings.json`; keep local rules/docs/scripts in `CUSTOMIZATION.md`, `AGENTS.override.md`, `.agents/rules/custom-orca.md`, `.claude/rules/custom-orca.md`, and `scripts/custom/`.
 
 2. **Two-Tier Customization Tracking (1 change = 1 atomic commit)**:
-   - **Class A (Upstream Bug Fixes)**: `fix(scope): ...`, linked to upstream issue/PR (currently `BUG-1`: `stablyai/orca#70999`, `resolveWorkspaceIdentity` for pure-client remote workspaces). Drop via `git rebase --skip` once fixed upstream and archive in `CUSTOMIZATION.md`.
-   - **Class B (Personal UX Preferences)**: `feat(scope): ...` (currently `UX-1`: split terminal right/down opens a split Tab Group with full top tab bar + inherited `cwd` + `waitForEmptyGroupCreated`; `UX-2`: WSL link reveal-in-Explorer & direct open + clickable Windows drive paths in WSL sessions; see `CUSTOMIZATION.md`). Carry forward across rebases.
+   - **Class A (Upstream Bug Fixes)**: `fix(scope): ...`, linked to upstream issue/PR (currently `BUG-1`: `stablyai/orca#70999`, `resolveWorkspaceIdentity` for pure-client remote workspaces; `BUG-2`: preserve pure-client remote tab windows across startup restore). Drop via `git rebase --skip` once fixed upstream and archive in `CUSTOMIZATION.md`.
+   - **Class B (Personal UX Preferences)**: `feat(scope): ...` (currently `UX-1`: split terminal right/down opens a split Tab Group with full top tab bar + inherited `cwd` + `waitForEmptyGroupCreated`; `UX-2`: WSL link reveal-in-Explorer & direct open + clickable Windows drive paths in WSL sessions; `UX-3`: Windows main-window close escalates to `app.quit()` when secondary windows are open to preserve multi-monitor layout; see `CUSTOMIZATION.md`). Carry forward across rebases.
    - Keep metadata/doc/script updates in separate `chore(custom): ...` commits.
 
 3. **Typecheck & Build (Plan B Default)**:

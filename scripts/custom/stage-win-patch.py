@@ -132,6 +132,54 @@ def write_utf8_bom_crlf(path: Path, content: str) -> None:
 
 def generate_windows_scripts(stage_dir: Path, ver: str, replaced_subtrees: list[str]) -> None:
     subtrees_ps = ", ".join(f"'{s}'" for s in replaced_subtrees)
+    stop_helper_ps = """function Stop-OrcaPreservingLayout {
+    param([System.Diagnostics.Process[]]$Procs)
+    # Only post WM_CLOSE to Orca's main window (never a secondary "Title - Orca" window,
+    # whose close returns popped-out tabs to main and erases it from window-list.json).
+    Add-Type -ErrorAction SilentlyContinue @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OrcaWindowCloser {
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int maxCount);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    public static int CloseMainWindowOnly(uint[] pids) {
+        var pidSet = new HashSet<uint>(pids);
+        var closed = 0;
+        EnumWindows((h, _) => {
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            if (!pidSet.Contains(pid) || !IsWindowVisible(h)) return true;
+            var sb = new StringBuilder(512);
+            GetWindowText(h, sb, sb.Capacity);
+            var title = sb.ToString();
+            if (title.Length > 0 && title.EndsWith("Orca", StringComparison.Ordinal) && !title.Contains("\\u2014 Orca")) {
+                PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                closed++;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return closed;
+    }
+}
+'@
+    [uint32[]]$pidList = @($Procs | ForEach-Object { [uint32]$_.Id })
+    $sent = [OrcaWindowCloser]::CloseMainWindowOnly($pidList)
+    if ($sent -gt 0) {
+        for ($i = 0; $i -lt 10; $i++) {
+            if (-not (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue)) { return }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    if (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue) {
+        Stop-Process -Name 'Orca' -Force -ErrorAction SilentlyContinue
+    }
+}"""
     apply_ps1 = f"""$ErrorActionPreference = 'Stop'
 
 $ResDir    = Split-Path -Parent $PSScriptRoot
@@ -140,6 +188,8 @@ $StageDir  = $PSScriptRoot
 $OrcaExe   = Join-Path (Split-Path -Parent $ResDir) 'Orca.exe'
 $UnpackDir = Join-Path $ResDir 'app.asar.unpacked'
 $Subtrees  = @({subtrees_ps})
+
+{stop_helper_ps}
 
 Write-Host '=== Orca v{ver} Custom Fork Patch Installer (Plan B) ===' -ForegroundColor Cyan
 
@@ -159,11 +209,7 @@ if ($procs) {{
         Write-Host 'Cancelled.' -ForegroundColor Yellow
         exit 1
     }}
-    $procs | ForEach-Object {{ $_.CloseMainWindow() | Out-Null }}
-    Start-Sleep -Seconds 2
-    if (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue) {{
-        Stop-Process -Name 'Orca' -Force -ErrorAction SilentlyContinue
-    }}
+    Stop-OrcaPreservingLayout -Procs $procs
     for ($i = 0; $i -lt 30; $i++) {{
         if (-not (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue)) {{ break }}
         Start-Sleep -Milliseconds 500
@@ -210,6 +256,8 @@ $OrcaExe   = Join-Path (Split-Path -Parent $ResDir) 'Orca.exe'
 $UnpackDir = Join-Path $ResDir 'app.asar.unpacked'
 $Subtrees  = @({subtrees_ps})
 
+{stop_helper_ps}
+
 Write-Host '=== Orca v{ver} Rollback to Official Build ===' -ForegroundColor Cyan
 
 if (-not (Test-Path (Join-Path $BakDir 'app.asar'))) {{
@@ -224,11 +272,7 @@ if ($procs) {{
         Write-Host 'Cancelled.' -ForegroundColor Yellow
         exit 1
     }}
-    $procs | ForEach-Object {{ $_.CloseMainWindow() | Out-Null }}
-    Start-Sleep -Seconds 2
-    if (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue) {{
-        Stop-Process -Name 'Orca' -Force -ErrorAction SilentlyContinue
-    }}
+    Stop-OrcaPreservingLayout -Procs $procs
     for ($i = 0; $i -lt 30; $i++) {{
         if (-not (Get-Process -Name 'Orca' -ErrorAction SilentlyContinue)) {{ break }}
         Start-Sleep -Milliseconds 500
