@@ -2,6 +2,8 @@ import { getIntlLocale } from '@/i18n/i18n'
 import { useIntlLocale } from '@/i18n/use-translate'
 
 const entries = {
+  localHost: ['本机', 'Local'],
+  remoteHost: ['远程', 'Remote'],
   overview: ['总览', 'Overview'],
   layout: ['布局', 'Layouts'],
   nextTask: ['下一项', 'Next waiting agent'],
