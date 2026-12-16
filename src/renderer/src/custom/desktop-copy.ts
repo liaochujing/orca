@@ -88,6 +88,12 @@ const entries = {
   ],
   size: ['请选择非空文本，最多 128 K 字符', 'Select up to 128K characters'],
   quote: ['引用到其他终端', 'Quote in another terminal'],
+  pasteQuote: [
+    '未检测到选区。可在下方粘贴要引用的文字，或按 Esc 返回终端重新选择。',
+    'No selection found. Paste the text below or press Esc to select it in the terminal.'
+  ],
+  quoteText: ['要引用的文字', 'Text to quote'],
+  chooseTerminal: ['选择目标终端', 'Choose destination terminal'],
   quoteMenu: ['引用到其他终端…', 'Quote in another terminal…'],
   quoteHelp: ['追加到目标草稿，不会自动发送', 'Append to the destination draft without sending'],
   sourceChanged: ['来源已变更，请重新选择', 'Source changed. Select again.'],

@@ -2,6 +2,7 @@ import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import {
   currentWindowKey,
@@ -142,10 +143,51 @@ function Picker({ source, pick }: { source: DeskTerminal; pick: (row: Candidate)
     </div>
   )
 }
+function PasteQuote({ finish }: { finish: (value: string) => void }) {
+  const word = useDeskCopy()
+  const [value, setValue] = useState('')
+  return (
+    <>
+      <Textarea
+        aria-label={word('quoteText')}
+        placeholder={word('quoteText')}
+        className="min-h-32"
+        value={value}
+        onChange={(e) => setValue(e.currentTarget.value)}
+      />
+      {value.length > MAX_QUOTE && (
+        <p role="alert" className="text-sm text-destructive">
+          {word('size')}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button disabled={!value.trim() || value.length > MAX_QUOTE} onClick={() => finish(value)}>
+          {word('chooseTerminal')}
+        </Button>
+      </div>
+    </>
+  )
+}
+
 export async function quoteSelection(
   t: TerminalTarget,
   text = readTerminalClipboardSelection(t.pane.terminal)
 ) {
+  if (!t.current()) {
+    toast.error(desktopCopy('sourceChanged'))
+    return
+  }
+  if (!text.trim()) {
+    const input = await requestDeskPanel<string>(
+      desktopCopy('quote'),
+      desktopCopy('pasteQuote'),
+      (finish) => <PasteQuote finish={finish} />
+    )
+    if (!input) {
+      return
+    }
+    text = input
+  }
   if (!text.trim() || text.length > MAX_QUOTE) {
     toast.error(desktopCopy('size'))
     return

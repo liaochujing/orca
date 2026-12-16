@@ -7,8 +7,10 @@ export const deskReturn = () => void import('./Queue').then((m) => m.returnToOri
 export const nextDeskTask = () => void import('./Queue').then((m) => m.nextTask())
 export const openDraft = (target: TerminalTarget) =>
   void import('./TerminalDraft').then((m) => m.editTerminalDraft(target))
-export function startQuote(target: TerminalTarget) {
-  const text = readTerminalClipboardSelection(target.pane.terminal)
+export function startQuote(
+  target: TerminalTarget,
+  text = readTerminalClipboardSelection(target.pane.terminal)
+) {
   void import('./QuoteMenu').then((m) => m.quoteSelection(target, text))
 }
 export function panelLock() {

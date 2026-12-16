@@ -1,25 +1,34 @@
 import { terminalPaths } from './terminal-paths'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useDeskCopy } from '@/custom/desktop-copy'
-import { startQuote, openDraft } from '@/custom/desk-actions'
+import { openDraft } from '@/custom/desk-actions'
 import { Clipboard, FolderOpen, Pencil, Quote } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import type { TerminalTarget } from './terminal-registry'
-export function TerminalToolsMenu({ draftTarget }: { draftTarget: TerminalTarget | null }) {
+export function TerminalToolsMenu({
+  draftTarget,
+  onQuote
+}: {
+  draftTarget: TerminalTarget | null
+  onQuote: (target: TerminalTarget) => void
+}) {
   const word = useDeskCopy()
   const paths = draftTarget
     ? terminalPaths(draftTarget.context, draftTarget.pane, draftTarget.context.paneCwdRef)
     : undefined
   return (
     <>
-      {draftTarget?.pane.terminal.hasSelection() && (
+      {draftTarget && (
         <DropdownMenuItem
           onSelect={() => {
-            startQuote(draftTarget)
+            onQuote(draftTarget)
           }}
         >
           <Quote />
           {word('quoteMenu')}
+          <DropdownMenuShortcut>
+            <ShortcutKeyCombo keys={['Ctrl', 'Shift', 'F4']} size="compact" />
+          </DropdownMenuShortcut>
         </DropdownMenuItem>
       )}
       {draftTarget && (

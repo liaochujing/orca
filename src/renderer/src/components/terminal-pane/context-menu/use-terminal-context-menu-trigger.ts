@@ -1,3 +1,4 @@
+import { useTerminalMenuQuote } from '@/custom/use-terminal-menu-quote'
 import { useEffect, useRef, useState } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -7,6 +8,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import { createTerminalRightClickPasteCapture } from '../input/paste/create-terminal-right-click-paste-capture'
 
 type UseTerminalContextMenuTriggerDeps = {
+  tabId: string
   managerRef: React.RefObject<PaneManager | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   contextPaneIdRef: React.RefObject<number | null>
@@ -17,6 +19,7 @@ type UseTerminalContextMenuTriggerDeps = {
 }
 
 type TerminalContextMenuTrigger = {
+  onQuote: ReturnType<typeof useTerminalMenuQuote>['quote']
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
@@ -27,6 +30,7 @@ type TerminalContextMenuTrigger = {
 }
 
 export function useTerminalContextMenuTrigger({
+  tabId,
   managerRef,
   containerRef,
   contextPaneIdRef,
@@ -35,6 +39,7 @@ export function useTerminalContextMenuTrigger({
 }: UseTerminalContextMenuTriggerDeps): TerminalContextMenuTrigger {
   const menuOpenedAtRef = useRef(0)
   const [open, setOpen] = useState(false)
+  const selection = useTerminalMenuQuote(tabId, open)
   const [point, setPoint] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
@@ -89,6 +94,7 @@ export function useTerminalContextMenuTrigger({
       return
     }
 
+    selection.show(clickedPane)
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
     setPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
@@ -103,7 +109,7 @@ export function useTerminalContextMenuTrigger({
     return manager.getPanes().find((pane) => pane.container.contains(target)) ?? null
   }
 
-  const { onMouseDownCapture } = createTerminalRightClickPasteCapture({
+  const { onMouseDownCapture: capturePaste } = createTerminalRightClickPasteCapture({
     rightClickToPaste,
     findClickedPane
   })
@@ -133,7 +139,13 @@ export function useTerminalContextMenuTrigger({
     point,
     menuOpenedAtRef,
     onContextMenuCapture,
-    onMouseDownCapture,
+    onQuote: selection.quote,
+    onMouseDownCapture(event) {
+      if (event.button === 2 && (!rightClickToPaste || event.ctrlKey)) {
+        selection.press(findClickedPane(event.target))
+      }
+      capturePaste(event)
+    },
     onPaneTitleContextMenu
   }
 }

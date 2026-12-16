@@ -1,5 +1,5 @@
 import { TerminalToolsMenu } from '@/custom/TerminalToolsMenu'
-import { targetOfPane } from '@/custom/terminal-registry'
+import { targetOfPane, type TerminalTarget } from '@/custom/terminal-registry'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { useMemo, useRef } from 'react'
 import {
@@ -61,6 +61,7 @@ type TerminalContextMenuProps = {
   onSelectAll: () => void
   draftPane: ManagedPane | null
   draftTab: string
+  onQuote: (target: TerminalTarget) => void
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
@@ -170,6 +171,7 @@ function TerminalContextMenuItems({
   onSelectAll,
   draftPane,
   draftTab,
+  onQuote,
   onPaste,
   onSplitRight,
   onSplitDown,
@@ -247,7 +249,7 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}
         <DropdownMenuShortcut>{shortcuts.selectAll}</DropdownMenuShortcut>
       </DropdownMenuItem>
-      <TerminalToolsMenu draftTarget={draftTarget} />
+      <TerminalToolsMenu draftTarget={draftTarget} onQuote={onQuote} />
       <DropdownMenuItem onSelect={onPaste}>
         <Clipboard />
         {t('auto.components.terminal.pane.TerminalContextMenu.0a917b591a', 'Paste')}
