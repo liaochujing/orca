@@ -51,7 +51,11 @@ async function openInFileManager(
     return target
   }
   try {
-    shell.showItemInFolder(target.path)
+    const revealPath =
+      process.platform === 'win32' && !/^[A-Za-z]:[\\/]$/.test(target.path)
+        ? target.path.replace(/[\\/]+$/, '')
+        : target.path
+    shell.showItemInFolder(revealPath)
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }

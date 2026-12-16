@@ -1,12 +1,20 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   windowsPathAccess,
   type WindowsPathAccess
 } from '../../../../../shared/file-access/windows-path-access'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isLoopbackWslRuntimeEnvironment } from '../../../../../shared/custom/loopback-wsl-environment'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 
-type WslEnvironmentSource = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
+type WslEnvironmentSource = readonly (Pick<
+  PublicKnownRuntimeEnvironment,
+  'id' | 'orcadDeployment'
+> &
+  Partial<Pick<PublicKnownRuntimeEnvironment, 'name' | 'endpoints' | 'sshAccess'>>)[]
 
 // Why an accessor, not an import of the store: path guards load from inside store slices.
 let readKnownEnvironments: () => WslEnvironmentSource = () => []
@@ -26,6 +34,27 @@ function getDesktopPlatform(): NodeJS.Platform | null {
 /** A Windows desktop can add a Windows drive folder as a project on this computer. */
 export function isWindowsDesktopClient(): boolean {
   return getDesktopPlatform() === 'win32'
+}
+
+/** True when a path spells a local Windows drive (`C:\...` / `D:/...`) while running on Windows Desktop. */
+export function isClientLocalWindowsDrivePath(pathValue: string): boolean {
+  return isWindowsDesktopClient() && /^[A-Za-z]:[\\/]/.test(pathValue)
+}
+
+/** True for a manually paired loopback WSL environment on this Windows desktop (main resolves the real distro). */
+export function isLoopbackWslRuntimeHost(
+  ownerHostId: string | null | undefined,
+  environments?: WslEnvironmentSource
+): boolean {
+  if (!isWindowsDesktopClient() || !ownerHostId) {
+    return false
+  }
+  const host = parseRoutableExecutionHostId(ownerHostId)
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  const entry = (environments ?? readKnownEnvironments()).find((e) => e.id === host.environmentId)
+  return Boolean(entry && isLoopbackWslRuntimeEnvironment(entry))
 }
 
 /** {@link windowsPathAccess} for the owner host, from the WSL hosts the renderer knows. */

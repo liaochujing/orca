@@ -6,6 +6,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
+import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
 import {
   isHostWorkspaceRoot,
   revealHostWorkspaceRoot,
@@ -76,6 +78,16 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
   if (getRelativePathInsideRoot(folderPath, args.worktreePath) !== null) {
     revealFolderInWorktree(args.worktreeId, args.sourceHostId, folderPath, onFailure)
     return
+  }
+  // Open external Windows drive folders or WSL folders directly in Windows File Explorer when reachable.
+  const explorerOwner = isClientLocalWindowsDrivePath(folderPath)
+    ? LOCAL_EXECUTION_HOST_ID
+    : args.sourceHostId
+  if (!isRevealOrEditorOpenBlocked(explorerOwner)) {
+    const result = await window.api.shell.openInFileManager(folderPath, explorerOwner)
+    if (result.ok) {
+      return
+    }
   }
   onFailure({ verdict: 'unavailable' })
 }

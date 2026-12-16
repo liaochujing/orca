@@ -12,6 +12,7 @@ import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../s
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
+import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import {
   fileLinkTargetExists,
@@ -129,8 +130,10 @@ export function fileLinkHandlers(
       }
     },
     hover: () => {
-      // Only local paths can use the Shift+modifier OS escape hatch.
-      const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+      // Only local paths (and Windows drive paths on Windows desktop) can use the Shift+modifier OS escape hatch.
+      const canOpenWithSystemDefault =
+        isClientLocalWindowsDrivePath(mappedPath) ||
+        shouldOpenTerminalFileWithSystemDefault(fileContext)
       const showActions = deps.getLinkActionContext
         ? deps.getLinkActionContext(paneId) !== null
         : true

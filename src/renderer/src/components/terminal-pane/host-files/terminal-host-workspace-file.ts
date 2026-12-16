@@ -10,6 +10,7 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
@@ -185,6 +186,18 @@ export async function resolveHostWorkspaceFile(
     isRemoteRuntimeFileOperation(context, absolutePath)
   ) {
     return null
+  }
+  if (!isPairedWebClientWindow() && isClientLocalWindowsDrivePath(absolutePath)) {
+    try {
+      const stat = await statRuntimePath(
+        { target: CLIENT_LOCAL_FILE_TARGET, worktreeId: null, worktreePath: null },
+        absolutePath,
+        userNamedFileAccess()
+      )
+      return { kind: 'client', isDirectory: stat.isDirectory }
+    } catch {
+      throw await hostAbsentRefusal(environmentId, absolutePath)
+    }
   }
   const worktree = toRuntimeWorktreeSelector(context.worktreeId)
   const resolveOnHost = (crossWorkspace: boolean): Promise<RuntimeTerminalPathResolution> =>

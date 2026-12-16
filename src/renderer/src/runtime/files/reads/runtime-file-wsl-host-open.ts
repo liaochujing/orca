@@ -2,7 +2,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import {
+  getWindowsPathAccess,
+  isLoopbackWslRuntimeHost
+} from '@/lib/files/os-open/windows-path-access'
 import { translate } from '@/i18n/i18n'
 import { isMissingRuntimePathError } from '../metadata/runtime-file-metadata-client'
 import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
@@ -26,7 +29,10 @@ function wslHostFileOwner(
   }
   const owner = toRuntimeExecutionHostId(source.target.environmentId)
   const access = getWindowsPathAccess(owner)
-  return access ? { owner, distro: access.wslDistro } : null
+  if (access) {
+    return { owner, distro: access.wslDistro }
+  }
+  return isLoopbackWslRuntimeHost(owner) ? { owner, distro: 'WSL' } : null
 }
 
 /** The WSL host owning the file when this Windows desktop runs its distro (D5); else null. */

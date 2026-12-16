@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
+import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
 import { resolveWindowsPathAccess } from '../../windows/windows-path-access-host'
@@ -83,11 +84,15 @@ export async function resolveOwnedPathTarget(
   if (isLocallyOwned(ownerHostId)) {
     return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, store)
   }
+  if (process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(pathValue)) {
+    return validateLocalPathTarget(pathValue, win32, store)
+  }
   const access = await resolveWindowsPathAccess(ownerHostId)
   if (!access) {
     return { ok: false, reason: 'remote-runtime-unsupported' }
   }
-  const windowsPath = access.toWindows(pathValue)
+  // Prefer direct native drive paths for `/mnt/<drive>/...` instead of a 9P round-trip through \\wsl.localhost.
+  const windowsPath = toWindowsWslDrivePath(pathValue) ?? access.toWindows(pathValue)
   return windowsPath
     ? validateLocalPathTarget(windowsPath, win32, store)
     : { ok: false, reason: 'not-absolute' }

@@ -25,8 +25,12 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   getLocalPathOpenOwnerForRoute,
-  isLocalPathOpenBlocked
+  isLocalPathOpenBlocked,
+  isRevealOrEditorOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
+import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -109,7 +113,9 @@ export function buildFileLinkActions(
   const worktreeRoot = deps.confineToWorktree
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
-  const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
+  const isClientLocalWindowsPath = isClientLocalWindowsDrivePath(mappedPath)
+  const canOpenWithSystemDefault =
+    isClientLocalWindowsPath || shouldOpenTerminalFileWithSystemDefault(fileContext)
   // A WSL host's file on this Windows desktop opens in place, with no copy to download first.
   const opensInPlace =
     canOpenWithSystemDefault ||
@@ -172,15 +178,19 @@ export function buildFileLinkActions(
           run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
-  // Omit remote reveal: rows have no disabled state and the file manager only shows local files.
-  const revealOwner = getLocalPathOpenOwnerForRoute({
-    runtimeEnvironmentId: deps.runtimeEnvironmentId
-  })
+  // Allow reveal for local files, local Windows drive paths in WSL sessions, and WSL host files (converted in main).
+  const revealOwner = isClientLocalWindowsPath
+    ? LOCAL_EXECUTION_HOST_ID
+    : getLocalPathOpenOwnerForRoute({
+        runtimeEnvironmentId: deps.runtimeEnvironmentId
+      })
   const canReveal =
     !worktreeRoot &&
-    canOpenWithSystemDefault &&
-    sourceOwner?.kind === 'local' &&
-    !isLocalPathOpenBlocked(revealOwner)
+    (isClientLocalWindowsPath ||
+      (canOpenWithSystemDefault &&
+        sourceOwner?.kind === 'local' &&
+        !isLocalPathOpenBlocked(revealOwner)) ||
+      (fileContext.sourceHostResolved && !isRevealOrEditorOpenBlocked(revealOwner)))
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {
@@ -198,7 +208,24 @@ export function buildFileLinkActions(
               return
             }
           }
-          await revealInFileManager(mappedPath, revealOwner)
+          let pathToReveal = mappedPath
+          if (/^~[\\/]/.test(pathToReveal)) {
+            try {
+              const resolved = await resolveHostWorkspaceFile(fileContext, pathToReveal, {
+                existenceOnly: true,
+                terminalHandle: deps.terminalHandle
+              })
+              if (resolved && 'absolutePath' in resolved && resolved.absolutePath) {
+                pathToReveal = resolved.absolutePath
+              }
+            } catch {
+              const homeMatch = /^\/home\/[^/]+/.exec(deps.worktreePath)
+              if (homeMatch) {
+                pathToReveal = `${homeMatch[0]}${pathToReveal.slice(1)}`
+              }
+            }
+          }
+          await revealInFileManager(pathToReveal, revealOwner)
         }
       }
     : null
@@ -220,7 +247,7 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const secondaryActions = [downloadRow, revealRow, openInGroupRow].filter((row) => row !== null)
   const canPreviewRemoteHtml =
     !worktreeRoot &&
     !canOpenWithSystemDefault &&

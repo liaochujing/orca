@@ -11,6 +11,7 @@ import {
 } from '../../../../../../shared/file-links/file-link-path-normalization'
 import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import {
   getTerminalFileContext,
@@ -184,6 +185,21 @@ export async function fileLinkTargetExists(
   if (!target.fileContext.sourceHostResolved) {
     // Why: no owner means no host to ask; a local stat would answer for the wrong machine.
     throw new Error('The terminal workspace host could not be determined')
+  }
+  // Windows drive paths (e.g. D:\Orca\...) printed inside a WSL terminal live on this Windows desktop.
+  if (isClientLocalWindowsDrivePath(target.absolutePath)) {
+    const cached = readTerminalPathExistence(cache, target.cacheKey)
+    if (cached !== undefined) {
+      return cached
+    }
+    const probe = startTerminalPathExistsProbe()
+    const exists = await pathExists(
+      { ...target.fileContext, target: { kind: 'local' }, connectionId: undefined },
+      target.absolutePath,
+      false
+    )
+    writeTerminalPathExistence(cache, target.cacheKey, exists, probe)
+    return exists
   }
   if (isHostPathOutsideWorkspace(target)) {
     // Why: a local stat here would answer for this computer, not the server that printed the path.

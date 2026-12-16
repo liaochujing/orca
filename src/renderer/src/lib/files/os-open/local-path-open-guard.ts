@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import { translate } from '@/i18n/i18n'
-import { getWindowsPathAccess } from './windows-path-access'
+import { getWindowsPathAccess, isLoopbackWslRuntimeHost } from './windows-path-access'
 
 export type LocalPathOpenOwner =
   | ExecutionHostOwnerMatch<ExecutionHostId>
@@ -30,9 +30,11 @@ export function isLocalPathOpenBlocked(owner: LocalPathOpenOwner): boolean {
  * host's, which Windows reaches through `\\wsl.localhost` (D5). Main re-checks the owner.
  */
 export function isRevealOrEditorOpenBlocked(owner: LocalPathOpenOwner): boolean {
+  const hostId = getLocalPathOpenOwnerHostId(owner)
   return (
     isLocalPathOpenBlocked(owner) &&
-    getWindowsPathAccess(getLocalPathOpenOwnerHostId(owner)) === null
+    getWindowsPathAccess(hostId) === null &&
+    !isLoopbackWslRuntimeHost(hostId)
   )
 }
 

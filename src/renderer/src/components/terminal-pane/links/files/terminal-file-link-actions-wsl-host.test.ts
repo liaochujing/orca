@@ -7,10 +7,16 @@ const WSL_HOST = {
   id: 'wsl-ubuntu',
   orcadDeployment: { kind: 'wsl' as const, distro: 'Ubuntu', localPort: 7000, remotePort: 7001 }
 }
+const LOOPBACK_WSL_HOST = {
+  id: 'loopback-wsl',
+  name: 'WSL',
+  orcadDeployment: undefined,
+  endpoints: [{ endpoint: 'ws://127.0.0.1:6768' }]
+}
 
-function rowLabels(runtimeEnvironmentId: string): string[] {
+function rowLabels(runtimeEnvironmentId: string, filePath = '/home/me/repo/notes.md'): string[] {
   const actions = buildFileLinkActions(
-    '/home/me/repo/notes.md',
+    filePath,
     null,
     null,
     { worktreeId: 'wt-1', worktreePath: '/home/me/repo', runtimeEnvironmentId },
@@ -25,7 +31,7 @@ function rowLabels(runtimeEnvironmentId: string): string[] {
 
 beforeEach(() => {
   vi.stubGlobal('navigator', { userAgent: WINDOWS_AGENT })
-  registerWindowsPathAccessEnvironments(() => [WSL_HOST])
+  registerWindowsPathAccessEnvironments(() => [WSL_HOST, LOOPBACK_WSL_HOST])
 })
 
 afterEach(() => {
@@ -34,9 +40,26 @@ afterEach(() => {
 })
 
 describe('file link rows for a WSL host project (#63251)', () => {
-  it('offers Open with default app, with no copy to download, for a distro this desktop runs', () => {
+  it('offers Open with default app and Reveal in File Explorer for a distro this desktop runs', () => {
     const labels = rowLabels('wsl-ubuntu')
     expect(labels).toContain('Open with default app')
+    expect(labels).toContain('Reveal in File Explorer')
+    expect(labels).not.toContain('Download & open with default app')
+    expect(labels).not.toContain('Download…')
+  })
+
+  it('offers Open with default app and Reveal in File Explorer for a loopback-paired WSL host', () => {
+    const labels = rowLabels('loopback-wsl')
+    expect(labels).toContain('Open with default app')
+    expect(labels).toContain('Reveal in File Explorer')
+    expect(labels).not.toContain('Download & open with default app')
+    expect(labels).not.toContain('Download…')
+  })
+
+  it('treats a Windows drive path printed inside a remote session as local on Windows desktop', () => {
+    const labels = rowLabels('paired-server', 'D:\\Orca\\App\\resources\\_patch\\apply-patch.bat')
+    expect(labels).toContain('Open with default app')
+    expect(labels).toContain('Reveal in File Explorer')
     expect(labels).not.toContain('Download & open with default app')
     expect(labels).not.toContain('Download…')
   })
@@ -45,5 +68,6 @@ describe('file link rows for a WSL host project (#63251)', () => {
     const labels = rowLabels('paired-server')
     expect(labels).toContain('Download & open with default app')
     expect(labels).not.toContain('Open with default app')
+    expect(labels).not.toContain('Reveal in File Explorer')
   })
 })
