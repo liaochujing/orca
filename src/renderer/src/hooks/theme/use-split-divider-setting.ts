@@ -2,9 +2,11 @@ import { useEffect } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import {
+  clampNumber,
   DEFAULT_TERMINAL_DIVIDER_DARK,
   DEFAULT_TERMINAL_DIVIDER_LIGHT
 } from '@/lib/terminal/appearance/terminal-theme'
+import { DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY } from '../../../../shared/terminal/appearance/terminal-pane-opacity'
 import { selectTerminalTheme } from '../../../../shared/terminal-themes/terminal-theme-selection'
 
 /**
@@ -20,6 +22,11 @@ export function useSplitDividerSetting(): void {
   const color = useAppStoreKey('settings', (settings) =>
     light ? settings?.terminalDividerColorLight : settings?.terminalDividerColorDark
   )
+  const inactivePaneOpacity = useAppStoreKey('settings', (settings) =>
+    settings
+      ? clampNumber(settings.terminalInactivePaneOpacity, 0, 1)
+      : DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY
+  )
   useEffect(() => {
     const style = document.documentElement.style
     const value = color?.trim()
@@ -30,4 +37,10 @@ export function useSplitDividerSetting(): void {
       style.removeProperty('--split-divider-setting')
     }
   }, [color, light])
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--orca-inactive-split-group-opacity',
+      String(inactivePaneOpacity)
+    )
+  }, [inactivePaneOpacity])
 }

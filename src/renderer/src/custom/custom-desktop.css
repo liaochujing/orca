@@ -1,0 +1,290 @@
+/* ==========================================================================
+   Custom UX-4: Unified shell-frame cards + per-pane color-coded split borders
+   ========================================================================== */
+:root {
+  --split-card-gutter: 6px;
+  --split-card-radius: var(--shell-card-radius);
+  --unified-strip-base: color-mix(in srgb, var(--foreground) 3.2%, var(--background));
+  --split-card-focused-border-mix: 72%;
+  --split-card-unfocused-border-mix: 34%;
+  --split-card-border-neutral: color-mix(in srgb, var(--foreground) 14%, var(--background));
+}
+
+:root.dark {
+  --unified-strip-base: color-mix(in srgb, white 4.5%, var(--background));
+  --split-card-focused-border-mix: 78%;
+  --split-card-unfocused-border-mix: 38%;
+  --split-card-border-neutral: color-mix(in srgb, white 13%, var(--background));
+}
+
+/* Dissolve the outer shell card wrapper during split layouts so each split card sits directly
+   on --shell-frame (seamless with the left sidebar, no double nested frame). */
+[data-shell-card] [data-workspace-shell-content][data-shell-card-split-groups] {
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-split-groups][data-shell-card-right-connected] {
+  padding-right: var(--shell-card-inset);
+}
+
+[data-shell-card] [data-workspace-shell-content][data-shell-card-split-groups]::before,
+[data-shell-card] [data-workspace-shell-content][data-shell-card-split-groups]::after {
+  display: none;
+}
+
+/* Split tray reuses --shell-frame so gutters flow seamlessly out of the sidebar frame. */
+:root:not([data-window-material], [data-theme-background])
+  :is(.tab-group-canvas, [data-floating-workspace-surface-frame])[data-has-split-groups],
+:root:not([data-window-material], [data-theme-background])
+  [data-shell-card]
+  .tab-group-canvas[data-has-split-groups] {
+  background-color: var(--shell-frame);
+}
+
+/* 6px physical gutters between split cards replace the 1px hairline. */
+[data-has-split-groups] .tab-group-split-resize-handle.is-gutter.is-vertical {
+  width: var(--split-card-gutter);
+}
+
+[data-has-split-groups] .tab-group-split-resize-handle.is-gutter.is-horizontal {
+  height: var(--split-card-gutter);
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-vertical
+  > .tab-group-split-grab {
+  inset: 0 -2px;
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-horizontal
+  > .tab-group-split-grab {
+  inset: -2px 0;
+}
+
+/* Quiet centered pill grip at rest; crisp accent highlight on hover/drag/focus. */
+[data-has-split-groups] .tab-group-split-resize-handle.is-gutter > .panel-drag-handle-band::before {
+  background-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+  border-radius: 9999px;
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-vertical
+  > .panel-drag-handle-band::before {
+  top: 50%;
+  bottom: auto;
+  height: 24px;
+  width: 2px;
+  transform: translate(-50%, -50%);
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-horizontal
+  > .panel-drag-handle-band::before {
+  left: 50%;
+  right: auto;
+  width: 24px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band::before {
+  background-color: color-mix(in srgb, var(--color-theme-accent) 76%, var(--foreground));
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-vertical:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band::before {
+  top: 6px;
+  bottom: 6px;
+  height: auto;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
+[data-has-split-groups]
+  .tab-group-split-resize-handle.is-gutter.is-horizontal:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band::before {
+  left: 6px;
+  right: 6px;
+  width: auto;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+/* Unified subtle header surface across both single-pane and split-pane layouts so switching
+   between them feels continuous instead of two different themes. */
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  > *
+  [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]),
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  :is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
+  --tab-active-base: var(--unified-strip-base);
+  --tab-active: color-mix(
+    in srgb,
+    var(--foreground) var(--tab-contrast-mix),
+    var(--unified-strip-base)
+  );
+  --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--unified-strip-base));
+  background-color: var(--unified-strip-base);
+  border-bottom-color: var(--sidebar-border);
+}
+
+:root.dark:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  > *
+  [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]),
+:root.dark:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas
+  :is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
+  --strip-bg-unfocused-group: color-mix(in srgb, var(--unified-strip-base) 55%, var(--background));
+}
+
+/* Split cards share --shell-card-radius and a refined constant 1.5px color-coded border
+   (zero reflow on focus switch, no heavy outer-box stacking). */
+[data-split-group] {
+  --split-pane-accent: var(--split-pane-accent-light, var(--color-theme-accent));
+  --split-card-strip-bg: var(--unified-strip-base);
+  --split-card-strip-border: color-mix(
+    in srgb,
+    var(--split-pane-accent) 18%,
+    var(--sidebar-border)
+  );
+  border: 1.5px solid
+    color-mix(
+      in srgb,
+      var(--split-pane-accent) var(--split-card-unfocused-border-mix),
+      var(--split-card-border-neutral)
+    );
+  border-radius: var(--split-card-radius);
+  background-color: var(--background);
+  transition: border-color 140ms ease;
+}
+
+:root.dark [data-split-group] {
+  --split-pane-accent: var(--split-pane-accent-dark, var(--color-theme-accent));
+}
+
+:is(:root, :root.dark) [data-split-group]:not([data-unfocused-split-group]) {
+  border-color: color-mix(
+    in srgb,
+    var(--split-pane-accent) var(--split-card-focused-border-mix),
+    var(--split-card-border-neutral)
+  );
+}
+
+/* Keep top-row card header flush with --app-header-height (1.5px border + 34.5px strip = 36px). */
+[data-split-group][data-split-top-edge] > [data-tab-group-strip-id] {
+  height: calc(var(--app-header-height) - 1.5px);
+}
+
+/* Gentle accent wash on split headers; lower strips tint cleanly, top strips fade out on the right
+   so Windows native titlebar overlay controls blend seamlessly. */
+[data-split-group]:not([data-split-top-edge]) {
+  --split-card-strip-bg: color-mix(in srgb, var(--split-pane-accent) 3%, var(--unified-strip-base));
+}
+
+[data-split-group]:not([data-unfocused-split-group]):not([data-split-top-edge]) {
+  --split-card-strip-bg: color-mix(
+    in srgb,
+    var(--split-pane-accent) 7.5%,
+    var(--unified-strip-base)
+  );
+  --split-card-strip-border: color-mix(
+    in srgb,
+    var(--split-pane-accent) 28%,
+    var(--sidebar-border)
+  );
+}
+
+[data-split-group][data-split-top-edge]:not([data-unfocused-split-group]) {
+  --split-card-strip-border: color-mix(
+    in srgb,
+    var(--split-pane-accent) 28%,
+    var(--sidebar-border)
+  );
+}
+
+[data-has-split-groups] [data-split-group] > [data-tab-group-strip-id],
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas[data-has-split-groups]
+  [data-split-group]
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]),
+:root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
+  [data-shell-card]
+  .tab-group-canvas[data-has-split-groups]
+  [data-split-group]:is([data-active-chat-surface], [data-active-terminal-surface])
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
+  --tab-active-base: var(--unified-strip-base);
+  background-color: var(--split-card-strip-bg);
+  border-bottom-color: var(--split-card-strip-border);
+}
+
+[data-has-split-groups] [data-split-group][data-split-top-edge] > [data-tab-group-strip-id] {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--split-pane-accent) 3.5%, transparent) 0%,
+    transparent 55%
+  );
+}
+
+[data-has-split-groups]
+  [data-split-group][data-split-top-edge]:not([data-unfocused-split-group])
+  > [data-tab-group-strip-id] {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--split-pane-accent) 8.5%, transparent) 0%,
+    color-mix(in srgb, var(--split-pane-accent) 3.5%, transparent) 48%,
+    transparent 80%
+  );
+}
+
+.split-pane-accent-dot {
+  background-color: var(--split-pane-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--split-pane-accent) 20%, transparent);
+}
+
+/* Concentric inner radius for anchored overlays inside split cards (--shell-card-radius - 1.5px). */
+[data-retained-pane-host]:not([data-single-group-frame]) {
+  border-bottom-left-radius: calc(var(--split-card-radius) - 1.5px);
+  border-bottom-right-radius: calc(var(--split-card-radius) - 1.5px);
+  transition: opacity 120ms ease;
+}
+
+/* Honor Settings -> Inactive pane opacity for unfocused split Tab Groups too. */
+[data-retained-pane-host]:not([data-single-group-frame])[data-unfocused-split-group],
+[data-split-group][data-unfocused-split-group] > [data-tab-group-body-id] {
+  opacity: var(--orca-inactive-split-group-opacity, 0.9);
+}

@@ -6198,3 +6198,6 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
 }
+
+/* Fork styles stay last so they keep overriding the upstream rules above (CUSTOMIZATION.md). */
+@import '../custom/custom-desktop.css';

@@ -33,8 +33,8 @@ function selectTopRightTabStripKey(state: AppState): string | null {
     return null
   }
   const groups = state.groupsByWorktree[worktreeId]
-  const topRightGroupId =
-    findTopRightGroupId(state.layoutByWorktree[worktreeId]) ?? groups?.[0]?.id ?? null
+  const layout = state.layoutByWorktree[worktreeId]
+  const topRightGroupId = findTopRightGroupId(layout) ?? groups?.[0]?.id ?? null
   if (!topRightGroupId) {
     return null
   }
@@ -51,7 +51,8 @@ function selectTopRightTabStripKey(state: AppState): string | null {
       : activeTab?.contentType === 'terminal'
         ? 'terminal'
         : 'default'
-  return `${topRightGroupId}:${tabKind}`
+  const layoutKind = layout?.type === 'split' ? 'split' : 'single'
+  return `${topRightGroupId}:${tabKind}:${layoutKind}`
 }
 
 /** Single owner that keeps the native Window Controls Overlay matched to the surface painted behind it. */
@@ -77,7 +78,7 @@ export function TitleBarOverlaySync({
   const tabStripKey = useAppStore((state) =>
     surface === 'tab-strip' ? selectTopRightTabStripKey(state) : null
   )
-  const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.lastIndexOf(':')) : null
+  const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.indexOf(':')) : null
   const leftSidebarTint =
     surface === 'left-titlebar' ? layout.leftSidebarStyle?.['--worktree-sidebar'] : undefined
 

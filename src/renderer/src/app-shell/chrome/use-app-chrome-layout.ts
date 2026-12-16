@@ -74,6 +74,10 @@ export function useAppChromeLayout() {
         }
       })
     )
+  const activeWorkspaceHasSplitGroups = useAppStoreFields(
+    ['activeWorktreeId', 'layoutByWorktree'],
+    (s) => Boolean(s.activeWorktreeId && s.layoutByWorktree[s.activeWorktreeId]?.type === 'split')
+  )
   const backgroundTerminalMountRequested = useSyncExternalStore(
     subscribeBackgroundTerminalWorktreeMountRequests,
     hasRequestedBackgroundTerminalWorktreeMount,
@@ -174,6 +178,7 @@ export function useAppChromeLayout() {
       activeView,
       activePendingCreationId,
       activeTabCanExpand,
+      activeWorkspaceHasSplitGroups,
       appRailVisible,
       appRailWidth,
       botWindowMode,
@@ -211,6 +216,7 @@ export function useAppChromeLayout() {
       activePendingCreationId,
       activeTabCanExpand,
       activeView,
+      activeWorkspaceHasSplitGroups,
       appRailVisible,
       appRailWidth,
       botWindowMode,

@@ -14,9 +14,12 @@ import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
 import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
 import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
+import { SplitPaneColorMenuSection } from './SplitPaneColorPicker'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
+  hasSplitGroups?: boolean
+  splitAccentColorId?: string | null
   onCloseGroup?: () => void
   hasQuickCommandsTarget?: boolean
   open?: boolean
@@ -32,11 +35,15 @@ function PaneActionsMenuBody({
   quickCommandsMenu,
   worktreeId,
   groupId,
+  hasSplitGroups,
+  splitAccentColorId,
   onCloseGroup
 }: {
   quickCommandsMenu: React.ReactNode
   worktreeId: string
   groupId: string
+  hasSplitGroups: boolean
+  splitAccentColorId: string | null
   onCloseGroup?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -46,6 +53,12 @@ function PaneActionsMenuBody({
   const hasQuickCommands = Boolean(quickCommandsMenu)
   return (
     <>
+      {hasSplitGroups ? (
+        <>
+          <SplitPaneColorMenuSection groupId={groupId} activeColorId={splitAccentColorId} />
+          {hasQuickCommands || hasWindowItems || onCloseGroup ? <DropdownMenuSeparator /> : null}
+        </>
+      ) : null}
       {quickCommandsMenu}
       {windowModel && hasWindowItems ? (
         <>
@@ -74,6 +87,8 @@ function isSlotHidden(slot: HTMLElement | null): boolean {
 
 export function TabGroupPaneActionsMenu({
   isFocused,
+  hasSplitGroups = false,
+  splitAccentColorId = null,
   onCloseGroup,
   hasQuickCommandsTarget = true,
   open: controlledOpen,
@@ -177,6 +192,8 @@ export function TabGroupPaneActionsMenu({
               quickCommandsMenu={open ? quickCommands.menu : null}
               worktreeId={worktreeId}
               groupId={groupId}
+              hasSplitGroups={hasSplitGroups}
+              splitAccentColorId={splitAccentColorId}
               onCloseGroup={onCloseGroup}
             />
           </DropdownMenuContent>

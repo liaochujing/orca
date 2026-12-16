@@ -232,6 +232,11 @@ export function AppWorkspaceShell(props: {
               data-shell-card-below-header={cardBelowHeader ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
               data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
+              data-shell-card-split-groups={
+                layout.workspaceChromeActive && layout.activeWorkspaceHasSplitGroups
+                  ? ''
+                  : undefined
+              }
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (

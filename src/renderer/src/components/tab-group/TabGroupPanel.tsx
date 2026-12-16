@@ -8,6 +8,8 @@ import {
   tabGroupPaneFrameAttributes,
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
+import type { SplitPaneAccentColor } from './panel/split-pane-accent-colors'
+import { useSplitAccentStyle } from '@/custom/split-accent-style'
 import { TabGroupBodyDroppable } from './drag/TabGroupBodyDroppable'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
@@ -125,6 +127,7 @@ export default function TabGroupPanel({
   isTopEdge = true,
   isShellTopStrip = false,
   outerEdges = ALL_OUTER_EDGES,
+  splitAccent,
   markdownAnnotationsEnabled = true,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
@@ -141,6 +144,7 @@ export default function TabGroupPanel({
   isTopEdge?: boolean
   isShellTopStrip?: boolean
   outerEdges?: TabGroupEdgeTouch
+  splitAccent?: SplitPaneAccentColor
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   reservedRightWidth?: number
@@ -218,17 +222,20 @@ export default function TabGroupPanel({
     () => ({ anchorName: bodyAnchorName }) as React.CSSProperties,
     [bodyAnchorName]
   )
+  const splitAccentStyle = useSplitAccentStyle(hasSplitGroups, splitAccent)
 
   return (
     <div
       // Why: store focus, not DOM focus, so clicking the sidebar or a dialog keeps the active tab's underline.
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
+      data-split-top-edge={hasSplitGroups && isTopEdge ? '' : undefined}
       // Why: the strip paints the active pane's surface (main.css); chat and terminal panes don't use --background.
       data-active-chat-surface={activeTabIsStructured ? '' : undefined}
       data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+      style={splitAccentStyle}
       onPointerDown={(event) => {
         // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
         if (!isFocusKeepingPress(event.target)) {
@@ -247,6 +254,7 @@ export default function TabGroupPanel({
           hasSplitGroups={hasSplitGroups}
           isTopEdge={isTopEdge}
           isShellTopStrip={isShellTopStrip}
+          splitAccent={splitAccent}
           reservedRightWidth={reservedRightWidth}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}

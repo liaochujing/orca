@@ -4,6 +4,8 @@ import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSideba
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { TabWindowStripChips } from './TabWindowStripChips'
+import { SplitPaneColorDotButton } from './SplitPaneColorPicker'
+import type { SplitPaneAccentColor } from './split-pane-accent-colors'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
@@ -27,6 +29,7 @@ type TabGroupHeaderStripProps = {
   hasSplitGroups: boolean
   isTopEdge?: boolean
   isShellTopStrip?: boolean
+  splitAccent?: SplitPaneAccentColor
   /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
   reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
@@ -49,6 +52,7 @@ export function TabGroupHeaderStrip({
   hasSplitGroups,
   isTopEdge = true,
   isShellTopStrip = false,
+  splitAccent,
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
@@ -110,6 +114,9 @@ export function TabGroupHeaderStrip({
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
         <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+          {hasSplitGroups && splitAccent ? (
+            <SplitPaneColorDotButton groupId={groupId} accent={splitAccent} isFocused={isFocused} />
+          ) : null}
           <div className="min-w-0 flex-1 h-full overflow-hidden">
             <TabBar
               tabs={terminalTabs}
@@ -227,6 +234,7 @@ export function TabGroupHeaderStrip({
             groupId={groupId}
             isFocused={isFocused}
             hasSplitGroups={hasSplitGroups}
+            splitAccentColorId={splitAccent?.id ?? null}
             onCloseGroup={commands.closeGroup}
           />
         </div>

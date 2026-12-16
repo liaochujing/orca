@@ -5,6 +5,11 @@ import {
   resolveTabGroupEdgesById,
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
+import {
+  resolveSplitPaneAccentsByGroupId,
+  useSplitPaneColorVersion,
+  type SplitPaneAccentColor
+} from './panel/split-pane-accent-colors'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
@@ -24,6 +29,7 @@ function SplitNode({
   isWorktreeActive,
   hasSplitGroups,
   edgesByGroupId,
+  accentsByGroupId,
   reservedTopRightWidth,
   touchesTopRight,
   markdownAnnotationsEnabled,
@@ -37,6 +43,7 @@ function SplitNode({
   isWorktreeActive: boolean
   hasSplitGroups: boolean
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
+  accentsByGroupId: ReadonlyMap<string, SplitPaneAccentColor>
   reservedTopRightWidth: number | undefined
   touchesTopRight: boolean
   markdownAnnotationsEnabled: boolean
@@ -61,6 +68,7 @@ function SplitNode({
         isTopEdge={edges.top}
         isShellTopStrip={edges.top && reserveAppChrome}
         outerEdges={edges}
+        splitAccent={accentsByGroupId.get(node.groupId)}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
         reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveAppChrome}
@@ -95,6 +103,7 @@ function SplitNode({
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
+          accentsByGroupId={accentsByGroupId}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && !isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -134,6 +143,7 @@ function SplitNode({
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
+          accentsByGroupId={accentsByGroupId}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -167,8 +177,10 @@ export function TabGroupSplitNodeTree({
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
+  useSplitPaneColorVersion()
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
+  const accentsByGroupId = resolveSplitPaneAccentsByGroupId(layout)
   return (
     <SplitNode
       node={layout}
@@ -178,6 +190,7 @@ export function TabGroupSplitNodeTree({
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={hasSplitGroups}
       edgesByGroupId={edgesByGroupId}
+      accentsByGroupId={accentsByGroupId}
       reservedTopRightWidth={reservedTopRightWidth}
       touchesTopRight
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}

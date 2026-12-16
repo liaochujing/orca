@@ -18,6 +18,7 @@ type TabGroupStripActionsProps = {
   groupId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  splitAccentColorId?: string | null
   onCloseGroup?: () => void
 }
 
@@ -26,6 +27,7 @@ export function TabGroupStripActions({
   groupId,
   isFocused,
   hasSplitGroups,
+  splitAccentColorId = null,
   onCloseGroup
 }: TabGroupStripActionsProps): React.JSX.Element {
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
@@ -72,6 +74,8 @@ export function TabGroupStripActions({
           <div className={hasSplitGroups ? 'contents' : PANE_ACTIONS_SINGLE_SLOT_CLASS}>
             <TabGroupPaneActionsMenu
               isFocused={isFocused}
+              hasSplitGroups={hasSplitGroups}
+              splitAccentColorId={splitAccentColorId}
               onCloseGroup={hasSplitGroups ? onCloseGroup : undefined}
               hasQuickCommandsTarget={hasQuickCommandsTarget}
               open={paneActionsOpen}

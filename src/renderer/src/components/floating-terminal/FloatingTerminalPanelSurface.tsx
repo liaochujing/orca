@@ -143,6 +143,7 @@ export function renderFloatingTerminalPanelSurface(
                 <div
                   className={`absolute inset-y-0 left-0 flex ${maximized ? 'right-0' : 'right-1'}`}
                   data-floating-workspace-surface-frame
+                  data-has-split-groups={surface.layout.type === 'split' ? '' : undefined}
                 >
                   <TabGroupSplitNodeTree
                     layout={surface.layout}
