@@ -1,6 +1,7 @@
 import { desktopCopy } from '@/custom/desktop-copy'
 import { selectActiveProjectBadgeInfo } from '@/app-shell/chrome/CollapsedSidebarProjectBadge'
 import { resolveSplitPaneAccentsByGroupId } from '@/components/tab-group/panel/split-pane-accent-colors'
+import { groupIds } from './layout-model'
 import { shownLayout } from './window-arrangement'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -139,6 +140,10 @@ export function taskSnapshot(): DeskView {
         return { id: g.id, active: g.activeTabId, color: palette.get(g.id)?.id, tabs }
       })
     : []
+  if (tree) {
+    const order = groupIds(tree)
+    groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  }
   return { tasks, current: currentLocation(), project, tree, groups }
 }
 export function samePlace(a: DeskLocation | null, b: DeskLocation | null) {

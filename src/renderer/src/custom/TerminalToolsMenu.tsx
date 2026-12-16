@@ -1,4 +1,5 @@
 import { terminalPaths } from './terminal-paths'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useDeskCopy } from '@/custom/desktop-copy'
 import { startQuote, openDraft } from '@/custom/desk-actions'
 import { Clipboard, FolderOpen, Pencil, Quote } from 'lucide-react'
@@ -29,7 +30,9 @@ export function TerminalToolsMenu({ draftTarget }: { draftTarget: TerminalTarget
         >
           <Pencil />
           {word('editMenu')}
-          <DropdownMenuShortcut>{['Ctrl', 'Shift', 'F8'].join('+')}</DropdownMenuShortcut>
+          <DropdownMenuShortcut>
+            <ShortcutKeyCombo keys={['Ctrl', 'Shift', 'F8']} size="compact" />
+          </DropdownMenuShortcut>
         </DropdownMenuItem>
       )}
       {paths?.paste && (

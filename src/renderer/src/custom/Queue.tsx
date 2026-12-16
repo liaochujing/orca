@@ -1,6 +1,7 @@
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { requestDeskPanel } from './DeskPanel'
 import { readOrigin } from './return-point'
@@ -47,7 +48,28 @@ export function useViews() {
 function waiting(tasks: DeskTask[]) {
   return tasks.filter((t) => t.bucket === 'attention').sort((a, b) => a.since - b.since)
 }
-function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
+type QueueAction = DeskLocation | 'next' | 'back'
+function TaskList({ pick }: { pick: (loc: QueueAction) => void }) {
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (
+        !e.ctrlKey ||
+        !e.shiftKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.isComposing ||
+        e.repeat ||
+        !['F9', 'F10'].includes(e.key)
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      pick(e.key === 'F9' ? 'next' : 'back')
+    }
+    window.addEventListener('keydown', handle, true)
+    return () => window.removeEventListener('keydown', handle, true)
+  }, [pick])
   const word = useDeskCopy()
   const { views, error } = useViews()
   const tasks = views?.flatMap((row) => row.view?.tasks ?? []) ?? []
@@ -70,6 +92,14 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
             {word(k)} {tasks.filter((t) => t.bucket === k).length}
           </Button>
         ))}
+      </div>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1">
+          {word('nextTask')} <ShortcutKeyCombo size="compact" keys={['Ctrl', 'Shift', 'F9']} />
+        </span>
+        <span className="flex items-center gap-1">
+          {word('back')} <ShortcutKeyCombo size="compact" keys={['Ctrl', 'Shift', 'F10']} />
+        </span>
       </div>
       {error && <div className="text-sm text-destructive">{word('loadingError')}</div>}
       <div className="max-h-80 overflow-y-auto scrollbar-sleek">
@@ -100,12 +130,16 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
   )
 }
 export async function openQueue() {
-  const loc = await requestDeskPanel<DeskLocation>(
+  const loc = await requestDeskPanel<QueueAction>(
     desktopCopy('tasks'),
     desktopCopy('tasksHelp'),
     (pick) => <TaskList pick={pick} />
   )
-  if (loc) {
+  if (loc === 'next') {
+    await nextTask()
+  } else if (loc === 'back') {
+    await returnToOrigin()
+  } else if (loc) {
     await visitDeskLocation(loc)
   }
 }

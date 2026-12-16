@@ -141,9 +141,7 @@ function Desktop({ finish }: { finish: Select }) {
   const [source, setSource] = useState<DeskLocation | null>(null)
   const [moving, setMoving] = useState(false)
   const dragged = useRef<DeskLocation | null>(null)
-  const sorted = [...(views ?? [])].sort(
-    (a, b) => a.win.screen.x - b.win.screen.x || a.win.screen.y - b.win.screen.y
-  )
+  const sorted = views ?? []
   const numbers = sorted.flatMap(
     (row) =>
       row.view?.groups.flatMap(

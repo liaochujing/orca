@@ -1,5 +1,6 @@
 import {
   openDeskMap,
+  openDeskQueue,
   openDeskLayouts,
   nextDeskTask,
   deskReturn,
@@ -28,6 +29,20 @@ export function useDeskShortcuts() {
         e.defaultPrevented ||
         deskPanelOpen()
       ) {
+        return
+      }
+      if (
+        !/^F(?:[5-9]|10)$/.test(e.key) ||
+        document.querySelector(
+          '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]'
+        )
+      ) {
+        return
+      }
+      if (e.key === 'F7') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        openDeskQueue()
         return
       }
       if (e.key === 'F6') {

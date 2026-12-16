@@ -56,7 +56,9 @@ export type DeskQuery =
   | { kind: 'terminals'; worktreeId: string; host: ExecutionHostId }
   | { kind: 'quote'; target: DeskTerminal; text: string }
 export type DeskAnswer = DeskTerminal[] | boolean | DeskView | DeskLayout
-export type DeskMessage = { id: string; query: DeskQuery } | { id: string; answer: DeskAnswer }
+export type DeskMessage =
+  | { id: string; query: DeskQuery; expiresAt: number }
+  | { id: string; answer: DeskAnswer }
 export type DeskApi = {
   deskBounds?: (win: DeskWindow) => Promise<boolean>
   deskWindows?: () => Promise<DeskWindow[]>

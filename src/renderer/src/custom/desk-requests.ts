@@ -35,6 +35,9 @@ export function listenDeskRequests() {
       }
       return
     }
+    if (!Number.isFinite(message.expiresAt) || message.expiresAt < Date.now()) {
+      return
+    }
     void executeDeskQuery(message.query)
       .catch(() => false)
       .then((answer) => window.api.ownership?.deskRoute?.(from, { id: message.id, answer }))
@@ -42,7 +45,8 @@ export function listenDeskRequests() {
   })
 }
 export async function deskWindows() {
-  return (await window.api.ownership?.deskWindows?.()) ?? []
+  const windows = (await window.api.ownership?.deskWindows?.()) ?? []
+  return [...windows].sort((a, b) => a.screen.x - b.screen.x || a.screen.y - b.screen.y)
 }
 export async function askWindow(to: string, query: DeskQuery, timeout = 2500) {
   if (to === currentWindowKey()) {
@@ -61,7 +65,7 @@ export async function askWindow(to: string, query: DeskQuery, timeout = 2500) {
     }
     const timer = setTimeout(() => done(null), timeout)
     pending.set(id, { from: to, resolve: done })
-    void route(to, { id, query })
+    void route(to, { id, query, expiresAt: Date.now() + timeout })
       .then((ok) => {
         if (!ok) {
           done(null)

@@ -36,12 +36,7 @@ function Controls() {
         )}
       </Button>
       {back && (
-        <Button
-          size="xs-compact"
-          variant="ghost"
-
-          onClick={() => deskReturn()}
-        >
+        <Button size="xs-compact" variant="ghost" onClick={() => deskReturn()}>
           <Undo2 className="size-3.5" />
           {word('back')}
         </Button>

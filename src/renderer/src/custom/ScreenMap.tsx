@@ -37,7 +37,7 @@ export function ScreenMap({
                 height: `${(s.height / h) * 100}%`
               }}
             >
-              <div className="relative size-full rounded-md border border-ring/50 bg-background">
+              <div className="relative size-full overflow-hidden rounded-md border border-ring/50 bg-background">
                 {members.map((win) => {
                   const b = win.maximized ? win.area : win.bounds
                   return (

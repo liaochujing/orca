@@ -4,6 +4,7 @@ import { useIntlLocale } from '@/i18n/use-translate'
 const entries = {
   overview: ['总览', 'Overview'],
   layout: ['布局', 'Layouts'],
+  nextTask: ['下一项', 'Next waiting agent'],
   queue: ['队列', 'Queue'],
   back: ['返回', 'Return'],
   attention: ['待处理', 'Needs you'],

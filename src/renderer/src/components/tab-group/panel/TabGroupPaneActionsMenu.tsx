@@ -1,8 +1,9 @@
 import { useDeskCopy } from '@/custom/desktop-copy'
-import { openDeskLayouts, openDeskMap } from '@/custom/desk-actions'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { openDeskLayouts, openDeskMap, openDeskQueue } from '@/custom/desk-actions'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
-import { Ellipsis, PanelsTopLeft, X } from 'lucide-react'
+import { Ellipsis, PanelsTopLeft, Monitor, ListChecks, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,14 +60,23 @@ function PaneActionsMenuBody({
     <>
       {isWindowsDesktopClient() && (
         <DropdownMenuItem onSelect={() => openDeskMap()}>
-          <PanelsTopLeft />
+          <Monitor />
           {word('overviewMenu')}
+          <ShortcutKeyCombo className="ml-auto" size="compact" keys={['Ctrl', 'Shift', 'F6']} />
         </DropdownMenuItem>
       )}
       {isWindowsDesktopClient() && (
         <DropdownMenuItem onSelect={() => openDeskLayouts()}>
           <PanelsTopLeft />
           {word('layoutMenu')}
+          <ShortcutKeyCombo className="ml-auto" size="compact" keys={['Ctrl', 'Shift', 'F5']} />
+        </DropdownMenuItem>
+      )}
+      {isWindowsDesktopClient() && (
+        <DropdownMenuItem onSelect={openDeskQueue}>
+          <ListChecks />
+          {word('tasks')}
+          <ShortcutKeyCombo className="ml-auto" size="compact" keys={['Ctrl', 'Shift', 'F7']} />
         </DropdownMenuItem>
       )}
       {hasSplitGroups ? (
