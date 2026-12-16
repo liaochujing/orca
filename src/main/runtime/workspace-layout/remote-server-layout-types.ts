@@ -1,6 +1,10 @@
 // Shared transport & ownership-port contracts for desktop main's remote layout client.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
@@ -246,6 +250,8 @@ export type RemoteServerCatalogLookup = {
 
 export type RemoteSplitWorkspaceLayouts = {
   readonly isPureClientHost: (hostId: ExecutionHostId) => boolean
+  readonly isRuntimePartitionFrozen?: (hostId: ExecutionHostId) => boolean
+  readonly isOutdatedHost?: (hostId: ExecutionHostId) => boolean
   readonly readWorkspace: (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
   readonly hasLayoutPartition: (ws: WorkspaceIdentity) => boolean
   readonly tabLabel: (ws: WorkspaceIdentity, tabId: string) => string | null
@@ -255,4 +261,23 @@ export type RemoteSplitWorkspaceLayouts = {
     command: GroupLayoutCommand,
     commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
   ) => Promise<LayoutApplyReply>
+}
+
+/** Return `remote` when `ws` belongs to remote layout management (active pure-client, frozen, or not yet proven outdated). */
+export function resolveManagedRemoteLayouts(
+  remote: RemoteSplitWorkspaceLayouts | null | undefined,
+  ws: WorkspaceIdentity
+): RemoteSplitWorkspaceLayouts | null {
+  if (!remote) {
+    return null
+  }
+  const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
+  if (!hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
+    return null
+  }
+  return remote.isPureClientHost(hostId) ||
+    remote.isRuntimePartitionFrozen?.(hostId) === true ||
+    remote.isOutdatedHost?.(hostId) === false
+    ? remote
+    : null
 }

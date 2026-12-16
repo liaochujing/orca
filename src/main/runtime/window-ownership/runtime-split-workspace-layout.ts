@@ -11,11 +11,11 @@ import type {
   UntitledTab
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import type { RemoteSplitWorkspaceLayouts } from '../workspace-layout/remote-server-layout-client'
+  resolveManagedRemoteLayouts,
+  type RemoteSplitWorkspaceLayouts
+} from '../workspace-layout/remote-server-layout-types'
 import { startSpan } from '../../observability/tracer'
 import {
   currentWindowWriteAttribution,
@@ -59,12 +59,9 @@ export function splitWorkspaceLayoutPort(
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
     return hostId ? deps.readPartition(hostId) : null
   }
-  const pureRemoteOf = (ws: WorkspaceIdentity): RemoteSplitWorkspaceLayouts | null => {
-    const remote = deps.remoteLayouts?.() ?? null
-    const hostId = remote ? getExecutionHostIdFromWorktreeHostIdentity(ws) : null
-    // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 fall through to runtime:* partitions on disk.
-    return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
-  }
+  // COMPAT(paired-legacy-mirror): only verified legacy servers without layout.remoteClient.v1 fall through to disk.
+  const pureRemoteOf = (ws: WorkspaceIdentity) =>
+    resolveManagedRemoteLayouts(deps.remoteLayouts?.(), ws)
   return {
     readWorkspace: (ws) => {
       const r = pureRemoteOf(ws)

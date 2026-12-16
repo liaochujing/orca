@@ -177,13 +177,17 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
-  // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
-  void appWindowList
-    .restoreSecondaryWindowsAfterPrimary(win, {
-      onComplete: async () => {
-        await state.core.runtime?.windowOwnership.finishRestore()
-      }
-    })
+  // Restore filters and secondary openers were registered before launch; wait for beginRestore's
+  // claim table before planning so restoreFilter never races ahead of restoredRecordsByKey.
+  void Promise.resolve(state.core.runtime?.windowOwnership.claimsReady)
+    .catch(() => {})
+    .then(() =>
+      appWindowList.restoreSecondaryWindowsAfterPrimary(win, {
+        onComplete: async () => {
+          await state.core.runtime?.windowOwnership.finishRestore()
+        }
+      })
+    )
     .catch((error) => {
       console.warn('[window-list] Secondary window restore failed:', error)
       void state.core.runtime?.windowOwnership.finishRestore()

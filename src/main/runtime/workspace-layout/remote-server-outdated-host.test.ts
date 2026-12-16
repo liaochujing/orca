@@ -201,3 +201,97 @@ describe('a workspace window claim main has no catalog row for', () => {
     expect(validate(UNRESOLVED_OWNER_HOST_ID)).toEqual(gone)
   })
 })
+
+describe('restored tab window on a paired server before connection completes', () => {
+  it('does not read the local partition or prune group claims during finishRestore before the remote host connects', async () => {
+    const disconnectedTransport: RemoteServerLayoutTransport = {
+      getInitialStatuses: () => [],
+      getStatus: () => null,
+      onStatusChanged: () => () => {},
+      subscribeLayout: async () => ({ close: () => {} }),
+      applyLayout: async () => null
+    }
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'none' }))
+    manager.attachTransport(disconnectedTransport)
+
+    const live = new Set(['main', 'tab-win-1'])
+    const closed: string[] = []
+    let localPartitionReads = 0
+    const service = new WindowOwnershipService({})
+    const layoutPort = splitWorkspaceLayoutPort({
+      ownership: service,
+      sessionHostOf: () => LOCAL_EXECUTION_HOST_ID,
+      readPartition: () => {
+        localPartitionReads += 1
+        return {
+          ...MIRRORED_PARTITION,
+          layout: { hostId: LOCAL_EXECUTION_HOST_ID, workspaces: {} }
+        }
+      },
+      remoteLayouts: () => manager,
+      resolveWorkspace: (key) => workspaceIdentityOf(HOST_ID, key),
+      apply: async () => ({ ok: false, code: 'workspace_not_found' })
+    })
+    service.setPorts({
+      windows: {
+        isLive: (key) => live.has(key),
+        isReady: (key) => live.has(key),
+        openWindow: () => true,
+        waitUntilReady: async () => true,
+        destroyWindow: (key) => {
+          closed.push(key)
+          live.delete(key)
+        },
+        closeWindow: (key) => {
+          closed.push(key)
+          live.delete(key)
+        },
+        focusWindow: () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...live]
+      },
+      layout: {
+        publishOwnerChange: () => {},
+        isOutdatedHost: manager.isOutdatedHost,
+        ...layoutPort
+      }
+    })
+
+    const wsId = workspaceIdentityOf(HOST_ID, WS)
+    await service.beginRestore(
+      Promise.resolve([
+        {
+          windowKey: 'tab-win-1',
+          kind: 'tab' as const,
+          payload: {
+            v: 1,
+            claims: [
+              { kind: 'group', hostId: HOST_ID, workspaceKey: WS, groupId: 'g-1' },
+              { kind: 'group', hostId: HOST_ID, workspaceKey: WS, groupId: 'g-2' }
+            ],
+            view: {
+              activeWorkspace: { hostId: HOST_ID, workspaceKey: WS },
+              activeRepoId: null
+            }
+          }
+        }
+      ])
+    )
+
+    expect(layoutPort.hasLayoutPartition?.(wsId)).toBe(false)
+    expect(layoutPort.readWorkspace?.(wsId)).toBeUndefined()
+    await service.finishRestore(live)
+    await service.waitForOwnershipSettled()
+
+    expect(localPartitionReads).toBe(0)
+    expect(closed).toEqual([])
+    expect(service.hasSecondaryClaims()).toBe(true)
+    expect(service.groups.ownerOfGroup(wsId, 'g-1')).toBe('tab-win-1')
+    expect(service.groups.ownerOfGroup(wsId, 'g-2')).toBe('tab-win-1')
+  })
+})
