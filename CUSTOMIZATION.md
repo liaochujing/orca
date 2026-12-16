@@ -1,0 +1,210 @@
+# Orca 本地定制 Fork 维护与编译指南
+
+> **本地仓库路径**：`~/code/custom_tool/orca`
+> **个人 Fork (`origin`)**：`https://github.com/liaochujing/orca.git`
+> **官方上游 (`upstream`)**：`https://github.com/stablyai/orca.git`
+> **定制分支**：`custom`（永远以线性 commit 栈方式建立在官方发布 tag `vX.Y.Z` 之上）
+> **当前基线版本**：`v1.4.311`
+
+---
+
+## 一、核心原则
+
+1. **只用 `rebase`，不要长期 `merge`**：定制改动保持在 `custom` 分支的顶部，每项定制独立成一个语义清晰的 commit；上游发版时将这组 commit 整体 `rebase` 到新 tag。
+2. **严格区分“上游 Bug 修复”与“个人交互偏好”**：
+   - **A 类（上游 Bug 修复）**：明确提给上游 Issue/PR，一旦上游合入，在后续 `rebase` 时自动丢弃或手动 `--skip`，并从本文件登记表移至“已归档”，避免长期背维护债。
+   - **B 类（个人交互偏好）**：属于个人长期习惯，上游可能不采纳，随每次 `rebase` 长期保留。
+3. **零冲突隔离定制资产（覆盖 Claude / Antigravity / Codex 三端自动加载）**：
+   - **不要直接修改上游 `AGENTS.md` 或 `.claude/settings.json`**；
+   - 本地规则、文档和工具脚本统一放在上游不存在的专属路径：
+     - `CUSTOMIZATION.md`：完整定制与编译手册（人机通用）
+     - `.claude/rules/custom-orca.md`：**Claude Code** 自动常驻加载
+     - `.agents/rules/custom-orca.md`（`trigger: always_on`）：**Antigravity (`agy`)** 自动常驻加载
+     - `AGENTS.override.md`：**Codex CLI** 自动优先加载（内部同时指引读取上游 `AGENTS.md`）
+     - `scripts/custom/`：同步与编译部署脚本
+4. **默认走轻量“方案 B”构建部署**：
+   - Windows 侧正常安装官方签名版 Orca（复用官方 `Orca.exe`、原生 C++/Rust 模块和自动更新基础），本仓库仅编译 JS 层（`build:cli` + `build:electron-vite`），再重打包替换 `app.asar` 与 `app.asar.unpacked/out/**`，全程带不可变备份与一键回滚。
+
+---
+
+## 二、当前定制清单（登记表）
+
+### A 类：上游 Bug 临时修复（上游修复后即可丢弃）
+
+| 编号 | Commit 主题 | 涉及文件 | 根因与修复说明 | 上游追踪 / 移除条件 |
+| :--- | :--- | :--- | :--- | :--- |
+| **BUG-1** | `fix(window-ownership): resolve pure-client remote host for bare workspace ids` | `src/main/runtime/workspace-layout/remote-server-layout-client.ts`<br>`src/main/runtime/window-ownership/orca-runtime-window-ownership.ts` | 纯远程 WSL 工作区在 Windows 本地 `profile-state.db` 无 `repos` 记录，`resolveWorkspaceIdentity()` 对裸 `worktreeId` 回落为 `local\|...`，导致副屏弹窗（`kind: "tab"`）的 `splitGroup` / `moveTab` / `createEmptyGroup` 在主进程鉴权被 `window_not_owned` 拒绝。覆写 `OrcaRuntimeWithWindowOwnership.resolveWorkspaceIdentity()`，在回落 `local` 前优先查询活跃纯远程缓存 `remoteServerLayouts.findHostForWorkspace()` 及 `windowOwnership.claimsSnapshot().claims`。 | [stablyai/orca#70999](https://github.com/stablyai/orca/issues/70999)<br>**移除条件**：上游修复纯远程工作区在副屏弹窗拖放分屏后，`rebase` 时跳过并移入归档。 |
+
+### B 类：长期个人交互偏好（跨版本保留）
+
+| 编号 | Commit 主题 | 涉及文件 | 行为定制说明 |
+| :--- | :--- | :--- | :--- |
+| **UX-1** | `feat(terminal): split terminal into split tab group with top tab bar` | `src/renderer/src/runtime/workspace-layout/commands/empty-group-layout-owner.ts`<br>`src/renderer/src/store/terminals/tabs/creation/terminal-active-workspace-creation.ts`<br>`src/renderer/src/components/terminal-pane/layout/split/terminal-pane-split-with-inherited-cwd.ts` | 1. 将用户触发的“向右拆分终端 / 向下拆分终端”（标签右键、终端右键、`Ctrl+Shift+D`）改走 `openNewTerminalTabInWorkspace()`，直接拆出带完整顶部标签栏（标题、`×`、`+`、可拖放分屏）的独立 **Tab Group**，并继承当前窗格工作目录 `cwd`。<br>2. 在 `empty-group-layout-owner.ts` 增加 `waitForEmptyGroupCreated()`，远程 WSL/副屏场景下等待 `createEmptyGroup` 确认落盘并被窗口 claim 后再发起 `createWebRuntimeSessionTerminal`，消除竞态。 |
+
+### 原生配置偏好（无需改代码，在设置 UI 配置即可）
+
+- **终端分隔线显眼配色**：`设置 → 终端` 中直接配置 `分隔线颜色（浅色/深色）`、`分隔线粗细`、`非活动窗格不透明度`。建议选用与 Shell 输出不易撞色的琥珀橙（`#F59E0B` / `#FF9F1C`）、品红紫（`#D946EF` / `#EC4899`）或珊瑚红（`#F43F5E`）。
+
+---
+
+## 三、仓库结构与稀疏检出说明
+
+为了避免拉取 5GB+ 完整历史以及移动端/文档大体积二进制素材，本仓库采用 `--depth=1 --filter=blob:none` + `--cone` 稀疏检出模式：
+
+- **已检出目录**（桌面端开发与编译所需全部源码）：根目录文件、`src/`、`config/`、`resources/`、`skills/`、`.github/`，以及自定义目录 `.agents/`、`.claude/`、`scripts/custom/`。
+- **默认跳过目录**：`mobile/`、`cloud/`、`docs/`、`examples/`、`tests/`、`native/`、`Casks/`。
+- 如需额外检出某个目录（例如跑 `tests/` 里的单测）：
+  ```bash
+  git sparse-checkout add tests
+  ```
+- 如需恢复完整检出：
+  ```bash
+  git sparse-checkout disable
+  ```
+
+---
+
+## 四、新增定制的开发与提交规范
+
+1. 确认当前处于 `custom` 分支且工作区干净：
+   ```bash
+   git checkout custom
+   git status
+   ```
+2. 按功能拆分提交：
+   - **代码定制 commit**：只改业务源码，1 项功能/修复 = 1 个独立 commit，使用 `fix(scope): ...`（A 类）或 `feat(scope): ...`（B 类）。
+   - **元信息 commit**：更新 `CUSTOMIZATION.md` 登记表、规则文件或 `scripts/custom/` 时单独提交（`chore(custom): ...`），放在 commit 栈顶部或底部，避免与源码 patch 纠缠。
+3. 提交前按上游规范做局部检查（**禁止直接运行裸 `tsc`**，上游要求使用 `tc:*`）：
+   ```bash
+   pnpm tc:node        # 改了 src/main 或 src/shared 时
+   pnpm tc:web         # 改了 src/renderer 时
+   pnpm exec oxlint <改过的文件>
+   pnpm exec oxfmt --write <改过的文件>
+   ```
+4. 同步推送到个人 Fork 备份：
+   ```bash
+   git push --force-with-lease origin custom
+   ```
+
+---
+
+## 五、上游更新合并（Rebase）标准流程
+
+Orca 发版较频繁，建议**每 1–2 周或有重要功能/修复时同步一次**，不必追每个日常小版本。
+
+### 方式 1：一键脚本（推荐）
+
+```bash
+cd ~/code/custom_tool/orca
+
+# 同步到指定官方版本（推荐与 Windows 侧准备升级的版本一致）
+./scripts/custom/sync-upstream.sh v1.4.325
+
+# 或自动拉取上游最新 vX.Y.Z tag
+./scripts/custom/sync-upstream.sh --latest
+```
+
+### 方式 2：等价手动命令
+
+```bash
+cd ~/code/custom_tool/orca
+OLD_BASE=$(git describe --tags --abbrev=0 custom)
+NEW_TAG=v1.4.325
+
+GIT_LFS_SKIP_SMUDGE=1 git fetch upstream --depth=1 --filter=blob:none tag "$NEW_TAG"
+git rebase --onto "${NEW_TAG}^{commit}" "${OLD_BASE}^{commit}" custom
+```
+
+### 冲突处理决策
+
+1. **A 类（上游 Bug 修复）发生冲突或变成空 commit**：
+   - 先检查上游新版本对应文件是否已经官方修复该 Bug；
+   - 若已修复：直接 `git rebase --skip` 丢弃该 commit，rebase 完成后更新 `CUSTOMIZATION.md` 移除该条 A 类登记；
+   - 若未修复只是周边代码重构：按新代码结构适配并 `git add` → `git rebase --continue`。
+2. **B 类（个人交互偏好）发生冲突**：
+   - 保留上游周边重构，将个人偏好逻辑重新接入对应入口；
+   - `git add <file>` → `git rebase --continue`。
+3. **随时可安全取消**：`git rebase --abort`。
+
+### Rebase 后必做校验
+
+```bash
+# 若 pnpm-lock.yaml 有变化，更新依赖
+pnpm install --frozen-lockfile
+
+# 类型检查
+pnpm tc:node && pnpm tc:web
+
+# 推送更新后的 custom 分支到个人 Fork
+git push --force-with-lease origin custom
+```
+
+---
+
+## 六、编译与部署方案
+
+### 方案 B（主力推荐）：官方安装包 + 本地纯 JS 构建热替换
+
+**核心优势**：
+- 复用官方签名 `Orca.exe`、Windows 原生模块（`node-pty` 等）和 WSL `orca-server`；
+- WSL 里只需 Node/pnpm，不需要 Windows VS Build Tools / Rust 编译链；
+- 每次部署自动备份原版、自动按上游 `config/electron-builder.config.cjs` 的 `asarUnpack` 规则重打包 `app.asar`、自动做全量 SHA-256 校验，并生成一键应用/回滚 `.bat`。
+
+#### 完整升级操作步骤（每次同步新版本时）
+
+1. **先升级官方客户端与 WSL 服务端到目标版本 `vX.Y.Z`**（确保桌面端与 WSL 服务端版本一致）：
+   - Windows 安装官方 `orca-windows-setup-X.Y.Z.exe`；
+   - WSL 更新 `~/.local/share/orca-server/current` 并重启 `orca-serve.service`（用 `orca-ide status` 确认 `ready`）。
+2. **同步本仓库并安装依赖**：
+   ```bash
+   cd ~/code/custom_tool/orca
+   ./scripts/custom/sync-upstream.sh vX.Y.Z
+   pnpm install --frozen-lockfile   # 首次或 lockfile 变更时执行
+   ```
+   > 若本地 `pnpm` 版本低于 `package.json` 的 `packageManager` 声明，可先执行 `corepack enable && corepack prepare --activate` 或通过 `pnpm` 自动切换。
+3. **编译桌面 JS 并生成 Windows 补丁包**：
+   ```bash
+   ./scripts/custom/build-win-patch.sh
+   ```
+   该脚本依次执行：
+   - `pnpm run build:cli && pnpm run build:electron-vite`（如还修改了移动网页端可加 `--full-js`）；
+   - 校验本仓库 `package.json` 版本与 `D:\Orca\App\resources\app.asar` 版本一致；
+   - 首次针对该版本自动备份官方原版到 `D:\Orca\App\resources\_backup-<ver>\`（已存在则不覆盖）；
+   - 重打包 `app.asar`（保留官方 `package.json`、`resources/` 与未重建子树）并全量回读校验 SHA-256；
+   - 输出就绪目录 `D:\Orca\App\resources\_patch-<ver>\`。
+4. **应用补丁（在 Windows 侧执行）**：
+   - 双击 `D:\Orca\App\resources\_patch-<ver>\apply-patch.bat`；
+   - 输入 `Y` 自动关闭桌面 `Orca.exe`（**WSL 内的 `orca-server` 和所有终端会话均保持存活，不会中断**），替换并校验 SHA-256 后自动重新启动 Orca。
+5. **一键回滚**：
+   - 若定制版出现任何异常，直接双击 `D:\Orca\App\resources\_patch-<ver>\rollback-patch.bat` 即可 5 秒恢复原版。
+
+> 注：如果只改了极少几行且不想跑 `pnpm install`，也支持先对 `D:\Orca\App\resources\` 做临时 bundle 热补丁，但长期仍建议以本仓库源码为准，避免源码与运行产物漂移。
+
+---
+
+### 方案 A（备选）：GitHub Actions (`windows-latest`) 全量编译完整安装包
+
+**适用场景**：修改了 `native/`（Rust/C++）、Electron 启动壳配置，或想离线分发独立 `.exe` 安装包。
+
+- 在自己的 Fork 仓库新增 `.github/workflows/custom-windows-build.yml`（不改上游自带 workflow，避免 rebase 冲突），监听 `custom` 分支或手动 `workflow_dispatch`，在 `windows-latest` runner 上执行 `pnpm install --frozen-lockfile && pnpm run build:win`，把 `dist/*.exe` 上传为 Artifact 或发布到个人 Fork 的 Release。
+- **注意点**：
+  - 自编译安装包没有官方数字签名，Windows SmartScreen 首次运行需手动点“仍要运行”；
+  - 无法直接吃官方增量自动更新，升级需手动覆盖安装。
+
+---
+
+## 七、红线与排障备忘
+
+1. **严禁直接改写运行中的 `profile-state.db`**：`D:\Orca\Data\profiles\local-default\profile-state.db` 处于 WAL 活跃同步状态，需要查数据时应先复制到 `/tmp` 只读查询。
+2. **严禁泄露敏感信息**：不要把 `authToken`、SSH 密码、私人本机绝对路径提交到公开 Fork 或上游 Issue。
+3. **文件锁提醒**：Windows `Orca.exe` 运行时会锁定 `app.asar`，不要在未退出 `Orca.exe` 时手动只覆盖 `app.asar.unpacked`（会导致主进程与渲染进程 chunk hash 不一致）。
+4. **常用排障入口**：
+   - 副屏分屏/窗口所有权问题：查 `/mnt/d/Orca/Data/logs/main.trace.ndjson` 中是否出现 `topology.refusal` / `window_not_owned`；
+   - WSL 服务端状态与版本对齐：运行 `orca-ide status`；
+   - 网络拉代码提速：Clash Verge Rev 的 `📥 高速下载` 组优先使用 BBR 优化后的 `azure-us` 兜底，拉取大仓库时优先用 `--depth=1 --filter=blob:none`。
+
+---
+
+## 八、已归档定制（上游已合入或不再需要）
+
+（暂无；当 **BUG-1** 随上游版本修复并被 `rebase` 跳过后，将记录移至此处。）
