@@ -1,7 +1,12 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../shared/worktree/host-qualified-identity'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -28,6 +33,10 @@ import {
 } from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
+import {
+  workspaceIdentityFor,
+  type WorkspaceIdentityHostHint
+} from './workspace-identity-resolution'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
   RuntimeLayoutApplyRun,
@@ -68,6 +77,45 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   protected override isFrozenForQuit(): boolean {
     return this.windowOwnership.isFrozenForQuit()
+  }
+
+  // Pure-client remote workspaces (e.g. WSL) are absent from desktop main's local repo store, so bare
+  // worktreeIds fall back to `local`; consult live pure-client layouts and active claims before giving up.
+  override resolveWorkspaceIdentity(
+    worktreeId: string,
+    hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
+  ): WorkspaceIdentity {
+    const resolved = super.resolveWorkspaceIdentity(worktreeId, hostHint)
+    const hasExplicitHint =
+      typeof hostHint === 'string'
+        ? hostHint.length > 0
+        : Boolean(hostHint?.executionHostId || hostHint?.executionHost || hostHint?.connectionId)
+    if (
+      hasExplicitHint ||
+      getExecutionHostIdFromWorktreeHostIdentity(worktreeId) ||
+      getExecutionHostIdFromWorktreeHostIdentity(resolved) !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      return resolved
+    }
+    const workspaceKey = getWorktreeIdFromHostIdentity(resolved)
+    const remoteHost = this.remoteServerLayouts?.findHostForWorkspace(workspaceKey)
+    if (remoteHost) {
+      return workspaceIdentityFor(workspaceKey, remoteHost)
+    }
+    if (this.windowOwnership) {
+      for (const entry of this.windowOwnership.claimsSnapshot().claims) {
+        for (const claim of entry.claims) {
+          if (
+            (claim.kind === 'group' || claim.kind === 'workspace') &&
+            claim.hostId !== LOCAL_EXECUTION_HOST_ID &&
+            claim.workspaceKey === workspaceKey
+          ) {
+            return workspaceIdentityFor(workspaceKey, claim.hostId)
+          }
+        }
+      }
+    }
+    return resolved
   }
 
   protected setOwnStoreInstallationId(id: string): void {

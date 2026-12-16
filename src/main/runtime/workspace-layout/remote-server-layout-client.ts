@@ -172,6 +172,15 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   hasWorkspace = (ws: WorkspaceIdentity): boolean =>
     this.activeSessionOf(ws)?.cache.get(getWorktreeIdFromHostIdentity(ws)) !== undefined
 
+  findHostForWorkspace = (workspaceKey: string): ExecutionHostId | null => {
+    for (const [envId, session] of this.sessions) {
+      if (this.pureClientEnvs.has(envId) && session.cache.get(workspaceKey) !== undefined) {
+        return toRuntimeExecutionHostId(envId)
+      }
+    }
+    return null
+  }
+
   hasWorkspaceForRepo = (hostId: ExecutionHostId, repoId: string): boolean => {
     const envId = environmentIdOfHost(hostId)
     return Boolean(
