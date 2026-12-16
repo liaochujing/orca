@@ -1,3 +1,4 @@
+import type { DeskMessage } from '../../../shared/window-ownership/desktop-tools'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
@@ -24,6 +25,14 @@ import {
 import type { WindowOwnershipApi } from './ownership-api'
 
 export const ownershipApi: WindowOwnershipApi = {
+  deskWindows: () => ipcRenderer.invoke('ownership:deskWindows'),
+  deskRoute: (to, message) => ipcRenderer.invoke('ownership:deskRoute', to, message),
+  onDeskMessage: (receive) =>
+    subscribeToIpc(
+      'ownership:deskMessage',
+      (_event: Electron.IpcRendererEvent, from: string, message: DeskMessage) =>
+        receive(from, message)
+    ),
   windowKey: readWindowKeyArgument(process.argv),
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),

@@ -1,3 +1,4 @@
+import type { DeskApi } from '../../../shared/window-ownership/desktop-tools'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 import type {
   WindowOwnershipSnapshot,
@@ -17,7 +18,7 @@ import type {
   OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
-export type WindowOwnershipApi = {
+export type WindowOwnershipApi = DeskApi & {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>

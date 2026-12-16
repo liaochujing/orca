@@ -1,3 +1,4 @@
+import { registerDesktopTools } from './desktop-tools'
 import { ipcMain, type IpcMainEvent } from 'electron'
 import {
   MAIN_WINDOW_KEY,
@@ -232,6 +233,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
+  registerDesktopTools(bindHandler, assertFullTrust)
   registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
 
   bindHandler(

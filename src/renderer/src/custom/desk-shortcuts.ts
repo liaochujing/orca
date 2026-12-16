@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { deskPanelOpen } from './DeskPanel'
+import { listenDeskRequests } from './desk-requests'
 import { liveTerminals } from './terminal-registry'
 
 export function useDeskShortcuts() {
@@ -33,7 +34,11 @@ export function useDeskShortcuts() {
         void import('./TerminalDraft').then((m) => m.editTerminalDraft(target))
       }
     }
+    const unsubscribe = listenDeskRequests()
     window.addEventListener('keydown', handle, true)
-    return () => window.removeEventListener('keydown', handle, true)
+    return () => {
+      unsubscribe?.()
+      window.removeEventListener('keydown', handle, true)
+    }
   }, [])
 }

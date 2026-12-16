@@ -1,4 +1,5 @@
-import { Clipboard, FolderOpen, Pencil } from 'lucide-react'
+import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipboard/terminal-clipboard-selection-text'
+import { Clipboard, FolderOpen, Pencil, Quote } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import type { TerminalTarget } from './terminal-registry'
 export function TerminalToolsMenu({
@@ -10,6 +11,17 @@ export function TerminalToolsMenu({
 }) {
   return (
     <>
+      {draftTarget?.pane.terminal.hasSelection() && (
+        <DropdownMenuItem
+          onSelect={() => {
+            const text = readTerminalClipboardSelection(draftTarget.pane.terminal)
+            void import('./QuoteMenu').then((m) => m.quoteSelection(draftTarget, text))
+          }}
+        >
+          <Quote />
+          引用到其他终端…
+        </DropdownMenuItem>
+      )}
       {draftTarget && (
         <DropdownMenuItem
           onSelect={() => {
