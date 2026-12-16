@@ -15,7 +15,6 @@ import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import {
   getTerminalFileContext,
-  mapTerminalFilePath,
   mapTerminalLinkPath,
   terminalLinkWslDistro,
   terminalPathWslDistro,
