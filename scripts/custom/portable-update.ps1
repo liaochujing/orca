@@ -1,7 +1,8 @@
 #requires -Version 5.1
 param(
     [ValidateSet('Apply', 'Rollback')][string]$Action = 'Apply',
-    [string]$InstallDir
+    [string]$InstallDir,
+    [switch]$NoLaunch
 )
 $ErrorActionPreference = 'Stop'
 $version = '@VERSION@'
@@ -11,7 +12,16 @@ $rebuilt = @(@REBUILT@)
 
 function Find-OrcaInstall([string]$path) {
     if (!$path) {
+        $active = @([Diagnostics.Process]::GetProcessesByName('Orca') |
+            Where-Object { $_.Path } |
+            ForEach-Object { [IO.Path]::GetDirectoryName($_.Path) } |
+            Where-Object { [IO.File]::Exists("$_\resources\app.asar") } |
+            Sort-Object -Unique)
+        if ($active.Count -eq 1) { $path = $active[0] }
+    }
+    if (!$path) {
         $choices = @(
+            $active
             'D:\Orca\App', 'C:\Orca\App', "$env:LOCALAPPDATA\Orca\App",
             "$env:LOCALAPPDATA\Programs\Orca", "$env:ProgramFiles\Orca"
         ) | Where-Object { [IO.File]::Exists("$_\Orca.exe") } | Select-Object -Unique
@@ -32,11 +42,58 @@ function Find-OrcaInstall([string]$path) {
     return $path
 }
 
-function Assert-OrcaClosed([string]$root) {
+function Get-OrcaProcesses([string]$root) {
     foreach ($proc in [Diagnostics.Process]::GetProcessesByName('Orca')) {
-        if (!$proc.Path -or $proc.Path -eq "$root\Orca.exe") {
-            throw '请完全退出 Orca（包括系统托盘），再运行本脚本。'
+        if ($proc.HasExited) { continue }
+        $exe = $proc.Path
+        if (!$exe) {
+            if ($proc.HasExited) { continue }
+            throw '无法确认 Orca 的安装位置。请先完全退出 Orca 再更新。'
         }
+        if ($exe -eq "$root\Orca.exe") { $proc }
+    }
+}
+
+# A secondary "Title — Orca" window must never be closed independently.
+function Get-OrcaMainWindow([int[]]$processIds) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Chrome_WidgetWin_1')
+    $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+    $windows = $desktop.FindAll([System.Windows.Automation.TreeScope]::Children, $condition)
+    foreach ($window in $windows) {
+        if ($window.Current.ProcessId -in $processIds -and $window.Current.Name -cmatch '^(?:[●◌] )?Orca$') {
+            $window
+        }
+    }
+}
+
+function Close-OrcaForUpdate([string]$root) {
+    $processes = @(Get-OrcaProcesses $root)
+    if (!$processes.Count) { return }
+    Write-Host '校验通过。正在请求 Orca 正常退出，如有保存提示请在 Orca 中处理。'
+    try {
+        $windows = @(Get-OrcaMainWindow $processes.Id)
+        if ($windows.Count -eq 1) {
+            $pattern = $windows[0].GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+            $pattern.Close()
+        } else {
+            Write-Host '未能确定唯一的 Orca 主窗口。请从托盘菜单退出 Orca。' -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host '无法自动关闭主窗口，请手动退出 Orca。' -ForegroundColor Yellow
+    }
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $reminded = $false
+    while (@(Get-OrcaProcesses $root).Count) {
+        if ($timer.Elapsed.TotalSeconds -gt 60) {
+            throw 'Orca 仍在运行，未替换应用文件。请完全退出后重试。'
+        }
+        if (!$reminded -and $timer.Elapsed.TotalSeconds -gt 6) {
+            Write-Host '仍在等待 Orca 退出。如已最小化到托盘，请右键托盘图标退出。' -ForegroundColor Yellow
+            $reminded = $true
+        }
+        Start-Sleep -Milliseconds 400
     }
 }
 
@@ -117,7 +174,6 @@ function Switch-OrcaBundle([string]$resources, [string]$incoming, [string]$outgo
 
 function Update-Orca([string]$root) {
     Write-Host "Orca $version    $root"
-    Assert-OrcaClosed $root
     $resources = "$root\resources"
     $backup = "$resources\_before-$version-$($archiveHash.Substring(0,10))"
     $payload = "$PSScriptRoot\payload.zip"
@@ -166,7 +222,10 @@ function Update-Orca([string]$root) {
             $outHash = Get-OutHash "$resources\app.asar.unpacked\out"
         }
         if ((Get-Sha256 $live) -ne $liveHash) { throw '安装文件已变化，请重试。' }
-        Assert-OrcaClosed $root
+        Close-OrcaForUpdate $root
+        if ((Get-Sha256 $live) -ne $liveHash -or @(Get-OrcaProcesses $root).Count) {
+            throw '退出期间应用已变化或已重启，未替换文件，请重试。'
+        }
         if (!$undo) {
             $null = New-Item -ItemType Directory -Path $backup
             $backupCreated = $true
@@ -175,9 +234,9 @@ function Update-Orca([string]$root) {
         Switch-OrcaBundle $resources $incoming $outgoing
         if ($undo) {
             $restored = $true
-            Write-Host '已恢复更新前的客户端，可以启动 Orca。' -ForegroundColor Green
+            Write-Host '已恢复更新前的客户端。' -ForegroundColor Green
         } else {
-            Write-Host "更新成功，可以启动 Orca。本机备份保存在 $backup" -ForegroundColor Green
+            Write-Host "更新成功。本机备份保存在 $backup" -ForegroundColor Green
         }
     } finally {
         if (($restored -or $backupCreated) -and
@@ -188,6 +247,13 @@ function Update-Orca([string]$root) {
         # Never remove the last copy of a live tree if a move or its recovery failed.
         if ([IO.File]::Exists($live) -and [IO.Directory]::Exists("$resources\app.asar.unpacked\out")) {
             Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if (!$NoLaunch -and !(Get-OrcaProcesses $root)) {
+        try {
+            Start-Process -FilePath "$root\Orca.exe" -WorkingDirectory $root
+        } catch {
+            throw "应用文件已更新，启动失败。请手动打开 $root\Orca.exe"
         }
     }
 }

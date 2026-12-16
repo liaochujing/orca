@@ -21,7 +21,7 @@ def launcher(action: str) -> bytes:
         "setlocal",
         f'powershell.exe -NoLogo -NoProfile -File "%~dp0update.ps1" -Action {action}',
         'set "result=%errorlevel%"',
-        "pause",
+        'if not "%result%"=="0" pause',
         "exit /b %result%",
     ]
     return ("\r\n".join(lines) + "\r\n").encode("ascii")

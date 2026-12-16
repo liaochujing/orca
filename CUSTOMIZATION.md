@@ -4,7 +4,7 @@
 > **个人 Fork (`origin`)**：`https://github.com/liaochujing/orca.git`
 > **官方上游 (`upstream`)**：`https://github.com/stablyai/orca.git`
 > **定制分支**：`custom`（永远以线性 commit 栈方式建立在官方发布 tag `vX.Y.Z` 之上）
-> **当前基线版本**：`v1.4.311`
+> **当前基线版本**：`v1.4.312`
 
 ---
 
@@ -273,7 +273,9 @@ git push --force-with-lease origin custom
 
 ---
 
-### Windows 异机更新包
+### Windows 通用更新包（家里和办公室）
+
+两台电脑可以使用同一份 ZIP。这个包要求 Windows 已安装的 Orca 与补丁版本完全相同，跨版本请先通过官方渠道更新 Windows 客户端。安装程序不会更新 WSL 服务。
 
 在方案 B 构建命令后追加 `--portable-dir .tmp/updates`，生成可复制到其它电脑的 ZIP 和 SHA-256 文件。已完成对应源码的构建时可同时使用 `--skip-build`。打包器按 ASAR 清单选取文件，不读取用户配置。Windows 脚本由 `scripts/custom/portable-update.ps1` 生成，发布 ZIP 内的使用说明取自下文。
 
@@ -283,14 +285,16 @@ Orca Windows 定制更新包 · `<ver>`
 
 1. 适用于已安装 Orca `<ver>` 的 Windows 电脑，包含当前全部桌面定制。保留这台电脑的账号、布局方案和连接。尚未配对时，仍需在 Orca 内配对远程主机。
 2. 把整个 ZIP 复制到本机，解压到一个新目录。若 Windows 标记了下载文件，请核对来源和 SHA-256 后，在 ZIP 属性中解除锁定再解压。保留内层 `payload.zip` 原样。
-3. 保存编辑中的文件，完全退出 Orca（包括托盘），双击 `apply-patch.bat`。若提示选择目录，可把 `Orca.exe` 拖入窗口并按回车。成功后照常启动 Orca。
+3. 保存编辑中的文件，双击 `apply-patch.bat`。脚本优先识别正在运行的客户端，若提示选择目录，可把 `Orca.exe` 拖入窗口并按回车。校验通过后会请求关闭主窗口，等进程退出后更新并重新启动 Orca。
 4. 在家打开 Tailscale 连接的工作区，底部应显示「远程」。点终端或聊天中的 `D:\项目\a.txt`，默认按远程 `/mnt/d/项目/a.txt` 访问。远端找不到文件时不会改开家里的 D 盘。远端使用非默认挂载点时请直接使用 Linux 路径。
-5. 回滚时退出 Orca，双击同一份压缩包解压出来的 `rollback-patch.bat`。恢复本机更新前的应用文件。原版或之前的定制版都可以恢复。请在回滚前保留安装目录 resources 下的 _before- 开头的备份文件夹。
+5. 回滚时双击同一份压缩包解压出来的 `rollback-patch.bat`。脚本会自动关闭 Orca，恢复这台电脑更新前的应用文件，然后重新启动。请在回滚前保留安装目录 resources 下以 `_before-` 开头的备份文件夹。
 6. 如需指定安装目录，请在解压目录的 PowerShell 中运行以下命令，将示例路径换为 `Orca.exe` 所在目录。回滚时把 Apply 换成 Rollback。
 
    .\update.ps1 -Action Apply -InstallDir "D:\Orca\App"
 
-本包只更新 Windows 应用程序文件。无需修改 WSL 服务、Tailscale 或配对信息。版本不一致时脚本会停止，请使用与已安装版本匹配的补丁。
+如果 Orca 提示保存文件，请在窗口内处理。若关闭窗口后缩到了托盘或无法确认主窗口，请用托盘菜单退出。脚本最多等 60 秒，超时会停止，不强制结束进程。版本不一致时不会关闭 Orca 或替换文件。
+
+本包只更新 Windows 应用程序文件，保留现有 WSL 服务、Tailscale 和配对信息。
 
 <!-- portable-guide -->
 
