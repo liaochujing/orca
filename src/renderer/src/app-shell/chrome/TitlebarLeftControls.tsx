@@ -33,6 +33,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useMoveBackAction, useMoveBackDestinationLabel } from './window-move-back-action'
+import { CollapsedSidebarProjectBadge } from './CollapsedSidebarProjectBadge'
 import { appStoreActions } from '@/store/actions'
 
 type TitlebarControlRole = 'menu' | 'toggle' | 'back' | 'forward'
@@ -142,6 +143,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     leftTitlebarChromeLayout,
     isFullScreen,
     showSidebar,
+    sidebarOpen,
+    hasActiveWorktree,
     showTitlebarAppName,
     activeView
   } = layout
@@ -248,6 +251,9 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </TooltipContent>
           </Tooltip>
         )}
+        <CollapsedSidebarProjectBadge
+          visible={!sidebarOpen && activeView === 'terminal' && hasActiveWorktree}
+        />
       </div>
       {/* Show shared workspace/page history wherever its shortcut is available. */}
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
