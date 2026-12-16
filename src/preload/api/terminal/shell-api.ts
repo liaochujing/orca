@@ -14,6 +14,8 @@ import type {
 } from '../../../shared/workspace/ports/forwarded-url-open'
 
 export type ShellApi = {
+  wslPathDistro?: (ownerHostId: ExecutionHostId) => Promise<string | null>
+  openTerminalDirectory?: (path: string, ownerHostId: ExecutionHostId) => Promise<boolean>
   /** Every OS open names the path's owner; main refuses anything not owned by this computer. */
   openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<void>
   openInFileManager: (

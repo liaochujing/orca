@@ -1,3 +1,4 @@
+import { handleWslDrop } from './terminal-wsl-drop'
 import { toast } from 'sonner'
 
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -47,6 +48,9 @@ export async function deliverNativeTerminalFileDrop(
     worktreePath,
     localWslDrop
   } = args
+  if (await handleWslDrop(args, pasteResolvedDropPaths)) {
+    return
+  }
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
       dataPaths,
@@ -241,7 +245,7 @@ async function uploadRemoteDropPaths(
   }
 }
 
-async function pasteResolvedDropPaths(
+export async function pasteResolvedDropPaths(
   args: NativeDropFlowArgs & {
     paths: string[]
     uploaded?: boolean

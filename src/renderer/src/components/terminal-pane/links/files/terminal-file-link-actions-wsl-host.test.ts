@@ -11,7 +11,14 @@ const LOOPBACK_WSL_HOST = {
   id: 'loopback-wsl',
   name: 'WSL',
   orcadDeployment: undefined,
-  endpoints: [{ endpoint: 'ws://127.0.0.1:6768' }]
+  endpoints: [
+    {
+      id: 'test-loopback',
+      kind: 'websocket' as const,
+      label: 'WSL',
+      endpoint: 'ws://127.0.0.1:6768'
+    }
+  ]
 }
 
 function rowLabels(runtimeEnvironmentId: string, filePath = '/home/me/repo/notes.md'): string[] {

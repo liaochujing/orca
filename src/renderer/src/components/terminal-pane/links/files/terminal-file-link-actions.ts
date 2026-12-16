@@ -1,3 +1,4 @@
+import { pathCopyActions } from '@/custom/wsl-desktop'
 import {
   buildHttpLinkActions,
   httpLinkDestinationLabel
@@ -247,7 +248,21 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, revealRow, openInGroupRow].filter((row) => row !== null)
+  const secondaryActions: NonNullable<LinkActionRequest['secondaryActions']>[number][] = [
+    downloadRow,
+    revealRow,
+    openInGroupRow
+  ].filter((row) => row !== null)
+  if (fileContext.sourceHostResolved && !fileContext.connectionId) {
+    secondaryActions.push(
+      ...pathCopyActions(
+        mappedPath,
+        deps.worktreePath,
+        fileContext.target.kind === 'environment' ? fileContext.target.environmentId : null,
+        deps.wslDistro
+      )
+    )
+  }
   const canPreviewRemoteHtml =
     !worktreeRoot &&
     !canOpenWithSystemDefault &&

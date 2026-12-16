@@ -16,6 +16,9 @@ import type {
 } from '../../../shared/workspace/ports/forwarded-url-open'
 
 export const shellApi = {
+  wslPathDistro: (host: ExecutionHostId) => ipcRenderer.invoke('shell:wslPathDistro', host),
+  openTerminalDirectory: (path: string, host: ExecutionHostId) =>
+    ipcRenderer.invoke('shell:openTerminalDirectory', path, host),
   openPath: (path: string, ownerHostId: ExecutionHostId): Promise<void> =>
     ipcRenderer.invoke('shell:openPath', path, ownerHostId),
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import {
+  FolderOpen,
   Clipboard,
   Copy,
   Eraser,
@@ -56,6 +57,7 @@ type TerminalContextMenuProps = {
   /** The selection to add and the workspace whose chats can take it; null with no selection. */
   addToChat: { worktreeId: string; quote: string } | null
   onSelectAll: () => void
+  paths?: { open: () => void; paste?: () => void }
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
@@ -163,6 +165,7 @@ function TerminalContextMenuItems({
   onCopy,
   addToChat,
   onSelectAll,
+  paths,
   onPaste,
   onSplitRight,
   onSplitDown,
@@ -239,6 +242,18 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}
         <DropdownMenuShortcut>{shortcuts.selectAll}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      {paths?.paste && (
+        <DropdownMenuItem onSelect={paths.paste}>
+          <Clipboard />
+          粘贴为 WSL 路径…
+        </DropdownMenuItem>
+      )}
+      {paths && (
+        <DropdownMenuItem onSelect={paths.open}>
+          <FolderOpen />
+          在资源管理器中打开当前目录
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={onPaste}>
         <Clipboard />
         {t('auto.components.terminal.pane.TerminalContextMenu.0a917b591a', 'Paste')}

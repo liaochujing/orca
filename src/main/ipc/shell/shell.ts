@@ -1,3 +1,4 @@
+import { registerWindowsDirectoryHandlers } from './shell-wsl-desktop'
 import { translateMain } from '../../i18n/main-i18n'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -154,6 +155,7 @@ export function registerShellHandlers(
   listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  registerWindowsDirectoryHandlers(ipc, store)
   ipc.handle(
     'shell:openPath',
     async (_event, path: string, ownerHostId: unknown): Promise<void> => {
