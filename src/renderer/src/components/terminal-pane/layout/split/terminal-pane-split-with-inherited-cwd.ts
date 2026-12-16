@@ -1,6 +1,8 @@
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { useAppStore } from '@/store/index'
+import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { splitWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-split'
 import {
   isHostTabPane,
@@ -36,6 +38,45 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
   const ptyId =
     args.paneTransports.get(args.pane.id)?.getPtyId() ??
     readHostPublishedSplitSourcePtyId(sourcePane)
+  // Custom UX preference: split terminal right/down opens a new split Tab Group with its own top tab bar.
+  const state = useAppStore.getState()
+  const tabs = state.unifiedTabsByWorktree[args.worktreeId] ?? []
+  const unifiedTab =
+    tabs.find((tab) => tab.contentType === 'terminal' && tab.entityId === args.tabId) ??
+    tabs.find((tab) => tab.id === args.tabId)
+  const sourceGroupId =
+    unifiedTab?.groupId ??
+    (state.groupsByWorktree[args.worktreeId] ?? []).find(
+      (group) => unifiedTab && group.tabOrder.includes(unifiedTab.id)
+    )?.id ??
+    state.activeGroupIdByWorktree[args.worktreeId]
+  if (args.worktreeId && sourceGroupId) {
+    const splitDirection = args.direction === 'horizontal' ? 'down' : 'right'
+    void (async () => {
+      let cwd = args.fallbackCwd
+      try {
+        const cwdResult = splitCwd(args, ptyId)
+        if ('cwd' in cwdResult && cwdResult.cwd) {
+          cwd = cwdResult.cwd
+        } else if ('cwdPromise' in cwdResult) {
+          cwd =
+            (await Promise.race([
+              cwdResult.cwdPromise.catch(() => args.fallbackCwd),
+              new Promise<string>((resolve) => setTimeout(() => resolve(args.fallbackCwd), 600))
+            ])) || args.fallbackCwd
+        }
+      } catch {
+        // Fall back to workspace cwd when live shell cwd lookup is unavailable.
+      }
+      await openNewTerminalTabInWorkspace(useAppStore.getState, args.worktreeId, sourceGroupId, {
+        split: { sourceGroupId, splitDirection },
+        ...(cwd ? { cwd } : {})
+      })
+    })().catch((error) => {
+      console.warn('[custom-orca] split terminal into tab group failed:', error)
+    })
+    return
+  }
   if (splitWebRuntimeTerminal(ptyId, args.direction, args.source, sourcePane)) {
     return
   }

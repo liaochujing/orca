@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
+import { waitForEmptyGroupCreated } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 
 export function createActiveWorkspaceTerminalActions(
@@ -26,9 +27,9 @@ export async function openNewTerminalTabInWorkspace(
   get: TerminalStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string } = {}
+  options: { split?: TabSplitTarget; shell?: string; cwd?: string } = {}
 ): Promise<void> {
-  const { split, shell } = options
+  const { split, shell, cwd } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -57,6 +58,10 @@ export async function openNewTerminalTabInWorkspace(
       }
     }
     try {
+      // Wait for createEmptyGroup to commit (and be claimed on secondary windows) before creating the remote tab.
+      if (splitGroupId && !(await waitForEmptyGroupCreated(splitGroupId))) {
+        return
+      }
       const { createWebRuntimeSessionTerminal } =
         await import('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation')
       await createWebRuntimeSessionTerminal(
@@ -65,6 +70,7 @@ export async function openNewTerminalTabInWorkspace(
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
           shell,
+          ...(cwd ? { cwd } : {}),
           activate: true,
           selectWorktree: !split
         },
@@ -79,7 +85,16 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const createOptions = {
+    ...(split ? { split } : {}),
+    ...(cwd ? { startupCwd: cwd } : {})
+  }
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    Object.keys(createOptions).length > 0 ? createOptions : undefined
+  )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
