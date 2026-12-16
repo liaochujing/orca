@@ -688,4 +688,42 @@ describe('secondary full window quit and cancel lifecycle', () => {
     vi.advanceTimersByTime(QUIT_RENDERER_ACK_TIMEOUT_MS)
     expect(sec.isDestroyed()).toBe(false)
   })
+
+  it('escalates non-tray main window close via requestQuitWithSecondaryWindows before sending close request', () => {
+    const mainWin = new FakeWindow()
+    mocks.fakeWindows.push(mainWin)
+    const sec = openSecondary('win-preserve-on-main-close')
+    let quitCalls = 0
+    const mainLifecycle = installMainWindowCloseLifecycle({
+      mainWindow: asBrowserWindow(mainWin),
+      rendererWebContentsId: mainWin.webContents.id,
+      nativeSettings: null,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close lifecycle only calls isRendererProcessGone
+      focus: { isRendererProcessGone: () => false } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close lifecycle only calls bounds hooks
+      state: { freezeBoundsOnQuit: vi.fn(), resumeBoundsPersistence: vi.fn() } as never,
+      opts: {
+        getIsQuitting: () => mainProcessState.isQuitting,
+        requestQuitWithSecondaryWindows: (beforeQuit) => {
+          quitCalls += 1
+          beforeQuit?.()
+          triggerBeforeQuit()
+          mainWin.close()
+          sec.close()
+          return true
+        },
+        onQuitAborted: abortMainProcessQuit
+      }
+    })
+    mainWin.once('closed', () => mainLifecycle.dispose())
+
+    mainWin.close()
+    expect(quitCalls).toBe(1)
+    expect(mainProcessState.isQuitting).toBe(true)
+    expect(mocks.appWindowList.freezeAndFlushForQuit).toHaveBeenCalledTimes(1)
+    expect(mocks.windowOwnership.freezeForQuit).toHaveBeenCalledTimes(1)
+    expect(latestCloseRequest(mainWin)?.isQuitting).toBe(true)
+    expect(latestCloseRequest(sec)?.isQuitting).toBe(true)
+    expect(mocks.windowOwnership.handleWindowClosing).not.toHaveBeenCalled()
+  })
 })

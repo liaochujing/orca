@@ -32,6 +32,7 @@ import {
   mainWindow
 } from '../../window/app-window-registry'
 import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { requestQuitWithSecondaryWindows } from '../../custom/quit-with-secondary-windows'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -115,6 +116,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
+    requestQuitWithSecondaryWindows,
     onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
       state.core.runtime?.windowOwnership.freezeForQuit()

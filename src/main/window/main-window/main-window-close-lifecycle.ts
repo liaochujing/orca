@@ -161,6 +161,14 @@ export function installMainWindowCloseLifecycle(args: {
       e.preventDefault()
       return
     }
+    if (
+      !windowCloseConfirmed &&
+      !userQuitClose &&
+      opts?.getIsQuitting?.() !== true &&
+      opts?.requestQuitWithSecondaryWindows?.(() => e.preventDefault())
+    ) {
+      return
+    }
     const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
     // Only gone/crashed renderers can bypass confirmation; hung-but-live renderers must answer (#5787).
     const closeAction = resolveWindowCloseAction({
@@ -285,6 +293,9 @@ export function installMainWindowCloseLifecycle(args: {
       }
       // Custom X bypasses native close; apply the tray guard here too.
       if (hideToTrayIfEnabled()) {
+        return
+      }
+      if (opts?.requestQuitWithSecondaryWindows?.()) {
         return
       }
       sendCloseRequestAfterPreparation(() => {

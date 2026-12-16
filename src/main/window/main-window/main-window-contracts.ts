@@ -21,6 +21,8 @@ export type MainWindowOpenOptions = Pick<
 export type CreateMainWindowOptions = {
   /** Returns true when a manual app.quit() (Cmd+Q) is in progress, so the renderer skips the running-process confirm dialog. */
   getIsQuitting?: () => boolean
+  /** On Windows, escalate a non-tray main-window close to app.quit() while secondary windows are open so window-list.json preserves them. */
+  requestQuitWithSecondaryWindows?: (beforeQuit?: () => void) => boolean
   /** Clear the quit latch if renderer beforeunload vetoes app.quit. */
   onQuitAborted?: () => void
   /** Freeze ownership state on Windows session-end alongside window-list persistence. */
