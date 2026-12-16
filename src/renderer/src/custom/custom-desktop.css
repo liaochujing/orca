@@ -303,3 +303,77 @@
 [data-win-agent-tab] [data-agent-activity-status='failed'] .tab-label {
   color: var(--destructive);
 }
+
+/* Keep terminal/Monaco palettes and native titlebar controls in charge of their own surfaces. */
+:root[data-win-desk]:not(
+    .dark,
+    [data-plugin-app-theme],
+    [data-theme-background],
+    [data-window-material]
+  ) {
+  --shell-frame: color-mix(in srgb, var(--foreground) 4.5%, var(--background));
+  --unified-strip-base: color-mix(in srgb, var(--foreground) 2.6%, var(--background));
+  --split-card-focused-border-mix: 78%;
+  --split-card-unfocused-border-mix: 26%;
+}
+:root[data-win-desk]:not(.dark, [data-plugin-app-theme]) [data-tab-group-strip-id] .tab-label {
+  font-family: var(--font-sans), 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  line-height: 1.55;
+}
+:root[data-win-desk]:not(.dark, [data-plugin-app-theme])
+  [data-tab-group-strip-id]
+  [data-active='true'] {
+  border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--split-pane-accent, var(--foreground)) 5%,
+    var(--background)
+  );
+}
+:root[data-win-desk] .pane[data-input-cue]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  border-radius: inherit;
+  border: 2px solid var(--terminal-pane-locate);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-win-desk]:not([data-reduce-effects]) .pane[data-input-cue]::after {
+    animation: win-input-cue 600ms ease-out both;
+  }
+  :root[data-win-desk]:not([data-reduce-effects]) [data-win-agent-tab] [data-active] {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+  :root[data-win-desk]:not([data-reduce-effects])
+    [data-win-agent-tab]
+    [data-agent-activity-status='permission']
+    .tab-label {
+    animation: win-agent-attention 360ms ease-out;
+  }
+}
+@keyframes win-input-cue {
+  0%,
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes win-agent-attention {
+  from {
+    background-color: color-mix(in srgb, var(--agent-question) 18%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-win-desk] .pane[data-input-cue]::after {
+    border-color: Highlight;
+  }
+}

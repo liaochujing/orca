@@ -1,3 +1,4 @@
+import { installInputCue } from './input-cue'
 import { useEffect } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { deskPanelOpen } from './DeskPanel'
@@ -40,9 +41,11 @@ export function useDeskShortcuts() {
         void import('./TerminalDraft').then((m) => m.editTerminalDraft(target))
       }
     }
+    const removeCue = installInputCue()
     const unsubscribe = listenDeskRequests()
     window.addEventListener('keydown', handle, true)
     return () => {
+      removeCue()
       unsubscribe?.()
       window.removeEventListener('keydown', handle, true)
     }
