@@ -1,3 +1,4 @@
+import { desktopCopy } from '@/custom/desktop-copy'
 import { toast } from 'sonner'
 import {
   getWindowsPathAccess,
@@ -38,7 +39,11 @@ export function pathCopyActions(
   if (!host && !known && !/^[A-Za-z]:[\\/]/.test(path)) {
     return []
   }
-  const formats = { win: 'Windows 路径', linux: 'WSL 路径', relative: '项目相对路径' }
+  const formats = {
+    win: desktopCopy('windowsPath'),
+    linux: desktopCopy('wslPath'),
+    relative: desktopCopy('relativePath')
+  }
   const initial = pathVariants(path, root, known ?? null)
   if (!initial && !known && !host) {
     return []
@@ -49,19 +54,19 @@ export function pathCopyActions(
     }
     return [
       {
-        label: `复制${formats[key]}`,
+        label: `${desktopCopy('copy')} ${formats[key]}`,
         run: async () => {
           try {
             const name = known ?? (host ? await desktopDistro(host) : null)
             const text = pathVariants(path, root, name)?.[key]
             if (!text) {
-              toast.error('无法确定路径或 WSL 发行版')
+              toast.error(desktopCopy('noDistro'))
               return
             }
             await window.api.ui.writeClipboardText(text)
-            toast.success(`已复制${formats[key]}`)
+            toast.success(`${desktopCopy('copied')} ${formats[key]}`)
           } catch {
-            toast.error('复制路径失败')
+            toast.error(desktopCopy('copyFailed'))
           }
         }
       }

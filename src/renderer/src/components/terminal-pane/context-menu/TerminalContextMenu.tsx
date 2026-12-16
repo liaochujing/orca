@@ -61,7 +61,6 @@ type TerminalContextMenuProps = {
   onSelectAll: () => void
   draftPane: ManagedPane | null
   draftTab: string
-  paths?: { open: () => void; paste?: () => void }
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
@@ -171,7 +170,6 @@ function TerminalContextMenuItems({
   onSelectAll,
   draftPane,
   draftTab,
-  paths,
   onPaste,
   onSplitRight,
   onSplitDown,
@@ -249,7 +247,7 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}
         <DropdownMenuShortcut>{shortcuts.selectAll}</DropdownMenuShortcut>
       </DropdownMenuItem>
-      <TerminalToolsMenu draftTarget={draftTarget} paths={paths} />
+      <TerminalToolsMenu draftTarget={draftTarget} />
       <DropdownMenuItem onSelect={onPaste}>
         <Clipboard />
         {t('auto.components.terminal.pane.TerminalContextMenu.0a917b591a', 'Paste')}

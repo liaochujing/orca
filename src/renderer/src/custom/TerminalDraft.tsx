@@ -1,3 +1,4 @@
+import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useAppStore } from '@/store/index'
 import { panelLock } from '@/custom/desk-actions'
 import { useState, useRef } from 'react'
@@ -19,14 +20,14 @@ const drafts = new WeakMap<object, Draft>()
 async function deliver(target: TerminalTarget, text: string, submit: boolean) {
   const { context, pane, transport } = target
   if (!target.current()) {
-    throw new Error('目标终端已关闭或变更，草稿未发送。')
+    throw new Error(desktopCopy('gone'))
   }
   if (
     Array.from(text).some(
       (c) => (c.charCodeAt(0) < 32 && !['\n', '\t', '\r'].includes(c)) || c.charCodeAt(0) === 127
     )
   ) {
-    throw new Error('请移除控制字符后再插入。')
+    throw new Error(desktopCopy('controls'))
   }
   const { worktreeId, tabId } = context
   const state = useAppStore.getState()
@@ -40,7 +41,7 @@ async function deliver(target: TerminalTarget, text: string, submit: boolean) {
       noteTarget: { tabId, leafId: pane.leafId }
     })
     if (result.status !== 'sent') {
-      throw new Error('Agent 未确认提交。请先检查终端，避免重复发送。')
+      throw new Error(desktopCopy('agentRefused'))
     }
     return
   }
@@ -65,16 +66,16 @@ async function deliver(target: TerminalTarget, text: string, submit: boolean) {
     !foreground &&
     !entry?.agentType
   ) {
-    throw new Error('当前 Shell 未启用安全的多行粘贴。请使用支持括号粘贴的终端，或改为单行。')
+    throw new Error(desktopCopy('multiline'))
   }
   if (!(await executeTerminalPaneMenuPasteText(context, pane, 'programmatic', text, options))) {
-    throw new Error('插入未完成，请检查目标终端。')
+    throw new Error(desktopCopy('pasteError'))
   }
   if (
     submit &&
     (!target.current() || !(await writeTerminalPastePtyInput(transport, '\r', 'driving')))
   ) {
-    throw new Error('可能已插入文字，回车未确认。请检查终端。')
+    throw new Error(desktopCopy('submitError'))
   }
 }
 
@@ -89,6 +90,7 @@ function Editor({
   finish: (result: boolean) => void
   lock: ReturnType<typeof panelLock>
 }) {
+  const word = useDeskCopy()
   const [text, setText] = useState(draft.text)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -115,7 +117,7 @@ function Editor({
       drafts.delete(target.pane.terminal)
       finish(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '发送失败，请检查目标终端。')
+      setError(err instanceof Error ? err.message : word('sendError'))
       setBusy(false)
     }
     lock.change(false)
@@ -124,7 +126,7 @@ function Editor({
     <>
       <Textarea
         ref={input}
-        aria-label="终端草稿"
+        aria-label={word('draft')}
         className="min-h-48 resize-y"
         readOnly={busy}
         value={text}
@@ -158,16 +160,16 @@ function Editor({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-xs text-muted-foreground">
-          {Array.from(text).length} 字 · {text.split('\n').length} 行
+          {Array.from(text).length} {word('characters')} · {text.split('\n').length} {word('lines')}
         </span>
         <Button variant="ghost" disabled={busy} onClick={() => finish(false)}>
-          保留草稿
+          {word('keep')}
         </Button>
         <Button variant="outline" disabled={busy || !text.trim()} onClick={() => void send(true)}>
-          发送并回车
+          {word('send')}
         </Button>
         <Button disabled={busy || !text.trim()} onClick={() => void send(false)}>
-          {busy ? '处理中…' : '插入终端'}
+          {busy ? word('processing') : word('insert')}
         </Button>
       </div>
     </>
@@ -176,7 +178,7 @@ function Editor({
 
 export async function editTerminalDraft(target: TerminalTarget | null, addition?: string) {
   if (!target || !target.current()) {
-    toast.error('目标终端暂不可用')
+    toast.error(desktopCopy('offline'))
     return false
   }
   const key = target.pane.terminal
@@ -186,8 +188,8 @@ export async function editTerminalDraft(target: TerminalTarget | null, addition?
   const lock = panelLock()
   let opened = false
   await requestDeskPanel<boolean>(
-    '编辑终端输入',
-    `${target.title} · 关闭后暂存草稿，发送并回车可能执行命令。`,
+    desktopCopy('editor'),
+    `${target.title} · ${desktopCopy('draftHint')}`,
     (finish) => {
       if (addition) {
         draft.text = [draft.text, addition].filter(Boolean).join('\n')

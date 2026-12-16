@@ -39,6 +39,7 @@ export function captureLayout(): DeskLayout | null {
   return { scope, shape }
 }
 
+const SEAM_LAYOUT_MOVE_FIELDS = ['groupsByWorktree', 'unifiedTabsByWorktree'] as const
 async function moveTab(id: string, tabId: string, groupId: string) {
   const drop: TabDrop = { kind: 'move', tabId, groupId }
   const moved = () =>
@@ -60,7 +61,7 @@ async function moveTab(id: string, tabId: string, groupId: string) {
       }
     }
     const timer = setTimeout(() => finish(false), 5000)
-    const unsubscribe = subscribeAppStoreKeys(['groupsByWorktree'], check)
+    const unsubscribe = subscribeAppStoreKeys(SEAM_LAYOUT_MOVE_FIELDS, check)
     const sent = dropTabThroughLayoutOwner(id, drop, {
       refused: () => finish(false),
       moveHere: (move) => {

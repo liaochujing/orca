@@ -1,3 +1,4 @@
+import { useDeskCopy } from '@/custom/desktop-copy'
 import { Check, Sparkles } from 'lucide-react'
 import {
   DropdownMenu,
@@ -23,6 +24,7 @@ function SplitPaneColorSwatchGrid({
   activeColorId: string | null
   onPicked?: () => void
 }): React.JSX.Element {
+  const word = useDeskCopy()
   useSplitPaneColorVersion()
   const manualColorId = getManualSplitPaneColorId(groupId)
   const isAuto = manualColorId === null
@@ -34,7 +36,7 @@ function SplitPaneColorSwatchGrid({
       onClick={(event) => event.stopPropagation()}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-2xs font-medium text-muted-foreground">分屏边框颜色</span>
+        <span className="text-2xs font-medium text-muted-foreground">{word('border')}</span>
         <button
           type="button"
           onClick={() => {
@@ -47,10 +49,10 @@ function SplitPaneColorSwatchGrid({
               ? 'bg-accent text-foreground'
               : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
           )}
-          title="恢复自动分配不重复颜色"
+          title={word('autoHelp')}
         >
           <Sparkles className="size-2.5" aria-hidden />
-          <span>自动</span>
+          <span>{word('auto')}</span>
         </button>
       </div>
       <div className="flex items-center gap-1.5">
@@ -61,9 +63,9 @@ function SplitPaneColorSwatchGrid({
             <button
               key={entry.id}
               type="button"
-              aria-label={`边框颜色：${entry.label}`}
+              aria-label={`${word('border')} · ${word(entry.id)}`}
               aria-pressed={isManualSelected}
-              title={entry.label}
+              title={word(entry.id)}
               onClick={() => {
                 setManualSplitPaneColorId(groupId, entry.id)
                 onPicked?.()
@@ -106,6 +108,7 @@ export function SplitPaneColorDotButton({
   accent: SplitPaneAccentColor
   isFocused: boolean
 }): React.JSX.Element {
+  const word = useDeskCopy()
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -114,7 +117,7 @@ export function SplitPaneColorDotButton({
             <button
               type="button"
               data-split-pane-color-trigger=""
-              aria-label={`分屏边框颜色（当前：${accent.label}）`}
+              aria-label={`${word('border')} · ${word(accent.id)}`}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -131,7 +134,7 @@ export function SplitPaneColorDotButton({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
-          分屏边框颜色：{accent.label}（点击切换）
+          {word('border')} · {word(accent.id)} · {word('pick')}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" side="bottom" sideOffset={4} className="min-w-0 p-0.5">

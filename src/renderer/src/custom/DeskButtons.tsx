@@ -1,3 +1,4 @@
+import { useDeskCopy } from '@/custom/desktop-copy'
 import { openDeskMap, openDeskLayouts, openDeskQueue, deskReturn } from '@/custom/desk-actions'
 import { Undo2, ListChecks, PanelsTopLeft, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,17 +7,18 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useOrigin } from './return-point'
 
 function Controls() {
+  const word = useDeskCopy()
   const back = useOrigin()
   const counts = useAgentBucketCounts()
   return (
     <div className="flex items-center gap-1">
       <Button variant="ghost" size="xs-compact" onClick={() => openDeskMap()}>
         <Monitor className="size-3.5" />
-        总览
+        {word('overview')}
       </Button>
       <Button variant="ghost" size="xs-compact" onClick={() => openDeskLayouts()}>
         <PanelsTopLeft className="size-3.5" />
-        布局
+        {word('layout')}
       </Button>
       <Button
         size="xs-compact"
@@ -26,9 +28,11 @@ function Controls() {
       >
         <ListChecks className="size-3.5" />
         {counts.attention ? (
-          <span className="text-agent-question-text">待处理 {counts.attention}</span>
+          <span className="text-agent-question-text">
+            {word('attention')} {counts.attention}
+          </span>
         ) : (
-          '队列'
+          word('queue')
         )}
       </Button>
       {back && (
@@ -39,7 +43,7 @@ function Controls() {
           onClick={() => deskReturn()}
         >
           <Undo2 className="size-3.5" />
-          返回
+          {word('back')}
         </Button>
       )}
     </div>

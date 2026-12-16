@@ -1,3 +1,8 @@
+import { useDeskCopy } from '@/custom/desktop-copy'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -73,8 +78,8 @@ export function selectActiveProjectBadgeInfo(
   if (parsedScope?.type === 'folder') {
     const folderId = parsedScope.folderWorkspaceId
     const folder =
-      findFolderWorkspaceRecord(state.folderWorkspaces, folderId) ??
-      state.folderWorkspaces.find((candidate) => candidate.id === folderId)
+      findFolderWorkspaceRecord(selectFolderWorkspaces(state), folderId) ??
+      selectFolderWorkspaces(state).find((candidate) => candidate.id === folderId)
     if (!folder) {
       return null
     }
@@ -92,8 +97,8 @@ export function selectActiveProjectBadgeInfo(
 
   // Fallback for bare folder workspace ids (without `folder:` prefix).
   const bareFolder =
-    findFolderWorkspaceRecord(state.folderWorkspaces, normalizedId) ??
-    state.folderWorkspaces.find((candidate) => candidate.id === normalizedId)
+    findFolderWorkspaceRecord(selectFolderWorkspaces(state), normalizedId) ??
+    selectFolderWorkspaces(state).find((candidate) => candidate.id === normalizedId)
   if (bareFolder) {
     const group = state.projectGroups.find(
       (candidate) => candidate.id === bareFolder.projectGroupId
@@ -112,12 +117,12 @@ export function selectActiveProjectBadgeInfo(
   // Git repo / worktree workspace (fast O(1) lookup by repo prefix, with normalized fallback for remote/bare IDs).
   const candidateRepoId = getRepoIdFromWorktreeId(normalizedId)
   let worktree = candidateRepoId
-    ? state.worktreesByRepo[candidateRepoId]?.find(
+    ? selectWorktreesByRepo(state)[candidateRepoId]?.find(
         (row) => normalizeWorkspaceSessionKeyToWorkspaceId(row.id) === normalizedId
       )
     : undefined
   if (!worktree) {
-    for (const rows of Object.values(state.worktreesByRepo)) {
+    for (const rows of Object.values(selectWorktreesByRepo(state))) {
       const found = rows.find(
         (row) =>
           row.id === normalizedId ||
@@ -175,6 +180,7 @@ export function CollapsedSidebarProjectBadge({
 }: {
   visible: boolean
 }): React.JSX.Element | null {
+  const word = useDeskCopy()
   const info = useAppStoreFieldsWhen(
     visible,
     BADGE_STORE_KEYS,
@@ -205,13 +211,18 @@ export function CollapsedSidebarProjectBadge({
             type="button"
             data-collapsed-project-badge=""
             onClick={() => {
-              if (!showWorkspaceListThen(useAppStore)) {
+              if (
+                !showWorkspaceListThen({
+                  getState: useAppStore.getState,
+                  setState: useAppStore.setState
+                })
+              ) {
                 appStoreActions.toggleSidebar()
               }
             }}
             {...keepPaneFocusPressProps}
-            aria-label={`当前项目：${fullTitle}（点击展开侧边栏）`}
-            className="collapsed-project-badge group/proj inline-flex h-[22px] max-w-[210px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-2xs leading-none transition-[filter,border-color] hover:brightness-[0.96] dark:hover:brightness-115 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label={`${word('project')} · ${fullTitle} · ${word('sidebar')}`}
+            className="group/proj inline-flex h-[22px] max-w-[210px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-2xs leading-none transition-[filter,border-color] hover:brightness-[0.96] dark:hover:brightness-115 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             style={
               {
                 '--project-badge-accent': info.accentColor,
@@ -257,7 +268,7 @@ export function CollapsedSidebarProjectBadge({
             {info.detailPath ? (
               <span className="truncate font-mono text-3xs opacity-75">{info.detailPath}</span>
             ) : null}
-            <span className="text-3xs opacity-60">点击展开侧边栏</span>
+            <span className="text-3xs opacity-60">{word('sidebar')}</span>
           </div>
         </TooltipContent>
       </Tooltip>

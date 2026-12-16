@@ -1,23 +1,23 @@
+import type { DesktopWord } from '@/custom/desktop-copy'
 import { useSyncExternalStore } from 'react'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type SplitPaneAccentColor = {
-  readonly id: string
-  readonly label: string
+  readonly id: DesktopWord
   readonly light: string
   readonly dark: string
 }
 
 /** Curated 8-hue palette tuned for legibility on both light and dark surfaces. */
 export const SPLIT_PANE_ACCENT_PALETTE: readonly SplitPaneAccentColor[] = [
-  { id: 'blue', label: '靛蓝', light: '#2563eb', dark: '#60a5fa' },
-  { id: 'emerald', label: '翡翠', light: '#059669', dark: '#34d399' },
-  { id: 'violet', label: '紫罗兰', light: '#7c3aed', dark: '#a78bfa' },
-  { id: 'amber', label: '琥珀', light: '#d97706', dark: '#fbbf24' },
-  { id: 'rose', label: '玫瑰', light: '#e11d48', dark: '#fb7185' },
-  { id: 'cyan', label: '青碧', light: '#0891b2', dark: '#22d3ee' },
-  { id: 'orange', label: '赤橙', light: '#ea580c', dark: '#fb923c' },
-  { id: 'fuchsia', label: '品红', light: '#c026d3', dark: '#e879f9' }
+  { id: 'blue', light: '#2563eb', dark: '#60a5fa' },
+  { id: 'emerald', light: '#059669', dark: '#34d399' },
+  { id: 'violet', light: '#7c3aed', dark: '#a78bfa' },
+  { id: 'amber', light: '#d97706', dark: '#fbbf24' },
+  { id: 'rose', light: '#e11d48', dark: '#fb7185' },
+  { id: 'cyan', light: '#0891b2', dark: '#22d3ee' },
+  { id: 'orange', light: '#ea580c', dark: '#fb923c' },
+  { id: 'fuchsia', light: '#c026d3', dark: '#e879f9' }
 ] as const
 
 const PALETTE_BY_ID = new Map<string, SplitPaneAccentColor>(

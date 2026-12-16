@@ -1,3 +1,4 @@
+import { useDeskCopy } from '@/custom/desktop-copy'
 import { openDeskLayouts, openDeskMap } from '@/custom/desk-actions'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
@@ -48,6 +49,7 @@ function PaneActionsMenuBody({
   splitAccentColorId: string | null
   onCloseGroup?: () => void
 }): React.JSX.Element {
+  const word = useDeskCopy()
   const t = useTranslate()
   const windowModel = useTabWindowMenuModel({ worktreeId, tabId: null, groupId, scope: 'group' })
   const hasWindowItems =
@@ -58,13 +60,13 @@ function PaneActionsMenuBody({
       {isWindowsDesktopClient() && (
         <DropdownMenuItem onSelect={() => openDeskMap()}>
           <PanelsTopLeft />
-          多屏总览…
+          {word('overviewMenu')}
         </DropdownMenuItem>
       )}
       {isWindowsDesktopClient() && (
         <DropdownMenuItem onSelect={() => openDeskLayouts()}>
           <PanelsTopLeft />
-          窗口与分屏布局…
+          {word('layoutMenu')}
         </DropdownMenuItem>
       )}
       {hasSplitGroups ? (

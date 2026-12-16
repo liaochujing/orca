@@ -1,5 +1,4 @@
 import { useDesktopTerminal } from '@/custom/terminal-registry'
-import { terminalPaths } from '@/custom/terminal-paths'
 import type {
   TerminalPaneAgentIdCopy,
   UseTerminalPaneContextMenuDeps
@@ -36,7 +35,6 @@ type TerminalMenuState = {
   onCopyPaneId: () => Promise<void>
   onCopyAgentSessionId: () => Promise<void>
   agentIdCopy: TerminalPaneAgentIdCopy
-  paths?: ReturnType<typeof terminalPaths>
   onPaste: () => Promise<void>
   onSplitRight: () => void
   onSplitDown: () => void
@@ -76,6 +74,8 @@ export function useTerminalPaneContextMenu({
   rightClickToPaste
 }: UseTerminalPaneContextMenuDeps): TerminalMenuState {
   useDesktopTerminal({
+    cwd: fallbackCwd,
+    paneCwdRef,
     managerRef,
     paneTransportsRef,
     tabId,
@@ -221,21 +221,6 @@ export function useTerminalPaneContextMenu({
     paneCount,
     menuPaneId,
     menuPane,
-    paths: open
-      ? terminalPaths(
-          {
-            managerRef,
-            paneTransportsRef,
-            tabId,
-            worktreeId,
-            cwd: fallbackCwd,
-            forceBracketedMultilineTextPaste,
-            onPasteError
-          },
-          menuPane,
-          paneCwdRef.current
-        )
-      : undefined,
     // Escape or an item that skips refocus (e.g. an empty paste) unmounts the focused menu onto <body>.
     onRestoreTerminalFocus: () => focusPaneIfFocusUnclaimed(resolveMenuPane()),
     onContextMenuCapture,

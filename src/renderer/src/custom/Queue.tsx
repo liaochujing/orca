@@ -1,3 +1,4 @@
+import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -43,11 +44,11 @@ export function useViews() {
   return { views, error }
 }
 
-const labels = { attention: '待处理', working: '运行中', done: '已完成', idle: '空闲' }
 function waiting(tasks: DeskTask[]) {
   return tasks.filter((t) => t.bucket === 'attention').sort((a, b) => a.since - b.since)
 }
 function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
+  const word = useDeskCopy()
   const { views, error } = useViews()
   const tasks = views?.flatMap((row) => row.view?.tasks ?? []) ?? []
   const [bucket, setBucket] = useState<DeskTask['bucket']>('attention')
@@ -66,11 +67,11 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
             aria-pressed={bucket === k}
             onClick={() => setBucket(k)}
           >
-            {labels[k]} {tasks.filter((t) => t.bucket === k).length}
+            {word(k)} {tasks.filter((t) => t.bucket === k).length}
           </Button>
         ))}
       </div>
-      {error && <div className="text-sm text-destructive">有窗口未响应，将自动刷新。</div>}
+      {error && <div className="text-sm text-destructive">{word('loadingError')}</div>}
       <div className="max-h-80 overflow-y-auto scrollbar-sleek">
         {rows.map(({ location, project, agent, detail }, i) => (
           <Button
@@ -83,7 +84,7 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
               {i + 1}. {location.title}
             </span>
             <span className="w-full truncate text-xs text-muted-foreground">
-              {project} · {agent} · 窗口{' '}
+              {project} · {agent} · {word('window')}{' '}
               {(views ?? []).findIndex((row) => row.win.key === location.key) + 1}
             </span>
             {detail && <span className="w-full truncate text-xs">{detail}</span>}
@@ -91,7 +92,7 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
         ))}
         {!rows.length && (
           <div className="py-6 text-center text-sm text-muted-foreground">
-            {!views ? '正在读取窗口…' : `没有「${labels[bucket]}」的会话`}
+            {!views ? word('loading') : `${word('noSessions')} · ${word(bucket)}`}
           </div>
         )}
       </div>
@@ -100,8 +101,8 @@ function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
 }
 export async function openQueue() {
   const loc = await requestDeskPanel<DeskLocation>(
-    'Agent 队列',
-    '待处理按等待时间排序。选择会话可直接定位，返回键会保留最初的位置。',
+    desktopCopy('tasks'),
+    desktopCopy('tasksHelp'),
     (pick) => <TaskList pick={pick} />
   )
   if (loc) {
@@ -118,7 +119,7 @@ export async function nextTask() {
     const current = currentLocation()
     const views = await allViews()
     if (!samePlace(current, currentLocation()) && current) {
-      toast.info('当前位置已改变，请重试')
+      toast.info(desktopCopy('changed'))
       return
     }
     const tasks = waiting(views.flatMap((row) => row.view?.tasks ?? []))
@@ -127,12 +128,10 @@ export async function nextTask() {
     if (next && !samePlace(next.location, current)) {
       await visitDeskLocation(next.location)
     } else {
-      toast.info(
-        views.some((row) => !row.view) ? '有窗口未响应，请打开队列查看。' : '没有其他待处理的 Agent'
-      )
+      toast.info(views.some((row) => !row.view) ? desktopCopy('noResponse') : desktopCopy('noMore'))
     }
   } catch {
-    toast.error('无法读取窗口状态')
+    toast.error(desktopCopy('unavailable'))
   } finally {
     jumping = false
   }
@@ -142,6 +141,6 @@ export async function returnToOrigin() {
   if (where) {
     await visitDeskLocation(where, true)
   } else {
-    toast.info('没有可返回的位置')
+    toast.info(desktopCopy('noBack'))
   }
 }

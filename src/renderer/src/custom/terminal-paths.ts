@@ -1,3 +1,4 @@
+import { desktopCopy } from '@/custom/desktop-copy'
 import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -23,7 +24,7 @@ import { previewPaths } from './PathPreview'
 export function terminalPaths(
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane | null,
-  cwdMap: PaneCwdMap
+  cwdRef: React.RefObject<PaneCwdMap>
 ) {
   if (!pane || !isWindowsDesktopClient() || paneIsCoveredByNativeChat(pane)) {
     return
@@ -68,7 +69,7 @@ export function terminalPaths(
     }
     if (operation === 'open') {
       const dir = await resolveSplitCwd({
-        paneCwdMap: cwdMap,
+        paneCwdMap: cwdRef.current,
         sourcePaneId: pane.id,
         sourcePtyId: ptyId ?? null,
         fallbackCwd: cwd
@@ -77,7 +78,7 @@ export function terminalPaths(
       const path =
         host === 'local' && distro && dir.startsWith('/') ? toWindowsWslPath(dir, distro) : dir
       if (!path || !(await window.api.shell.openTerminalDirectory?.(path, host))) {
-        toast.error('无法在资源管理器中打开当前目录')
+        toast.error(desktopCopy('noDirectory'))
       }
       return
     }
@@ -90,7 +91,7 @@ export function terminalPaths(
           .map((line) => line.trim().replace(/^"(.*)"$/, '$1'))
     const paths = raw.map((path) => wslSpelling(path, distro))
     if (!paths.length || paths.some((p) => !p)) {
-      toast.error('请复制绝对路径或同一 WSL 发行版的文件')
+      toast.error(desktopCopy('absolutePath'))
       return
     }
     const clean = paths.filter((p): p is string => !!p)
@@ -105,9 +106,9 @@ export function terminalPaths(
     await executeTerminalPaneMenuPasteText(context, pane, 'context-menu', text)
   }
   return {
-    open: () => void perform('open').catch(() => toast.error('目录不可用或终端已切换')),
+    open: () => void perform('open').catch(() => toast.error(desktopCopy('directoryChanged'))),
     paste: isWsl
-      ? () => void perform('paste').catch(() => toast.error('无法粘贴，检查终端和路径后重试'))
+      ? () => void perform('paste').catch(() => toast.error(desktopCopy('pasteFailed')))
       : undefined
   }
 }

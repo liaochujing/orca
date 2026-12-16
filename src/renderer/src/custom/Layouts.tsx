@@ -1,3 +1,4 @@
+import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { panelLock } from '@/custom/desk-actions'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -29,11 +30,11 @@ import {
 } from './layout-book'
 
 const options = [
-  ['one', '单栏', Square],
-  ['columns', '左右', Columns2],
-  ['rows', '上下', Rows2],
-  ['three', '左一右二', PanelRight],
-  ['grid', '四宫格', Grid2x2]
+  ['one', Square],
+  ['columns', Columns2],
+  ['rows', Rows2],
+  ['three', PanelRight],
+  ['grid', Grid2x2]
 ] as const
 function Layouts({
   done,
@@ -42,6 +43,7 @@ function Layouts({
   done: (ok: boolean) => void
   lock: ReturnType<typeof panelLock>
 }) {
+  const word = useDeskCopy()
   const [name, setName] = useState('')
   const [filter, setFilter] = useState<'project' | 'template' | 'all'>('project')
   const [error, setError] = useState('')
@@ -55,7 +57,7 @@ function Layouts({
   const groups = useAppStoreEntry('groupsByWorktree', id)
   const undo = previousHere()
   if (!initial) {
-    return <p className="text-sm">请先打开项目或文件夹工作区。</p>
+    return <p className="text-sm">{word('openFirst')}</p>
   }
   const scope = filter === 'project' ? initial.scope : filter === 'all' ? '*' : '@'
   const visible = book.filter((p) => p.scope === scope)
@@ -63,24 +65,25 @@ function Layouts({
     if (lock.busy()) {
       return
     }
+    if (captureLayout()?.scope !== initial?.scope) {
+      setError(word('changedLayout'))
+      return
+    }
     lock.change(true)
     setBusy(true)
     setError('')
     setRemove('')
     try {
-      if (captureLayout()?.scope !== initial?.scope) {
-        throw new Error('当前工作区已变化，请重新打开布局面板')
-      }
       await action()
       if (close) {
         done(true)
-        toast.success('已应用布局')
+        toast.success(word('applied'))
       } else {
         setBook(presets())
         setName('')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '布局操作失败，请重试')
+      setError(err instanceof Error ? err.message : word('layoutFailed'))
     }
     lock.change(false)
     setBusy(false)
@@ -88,7 +91,7 @@ function Layouts({
   function swap(other: string) {
     const active = captureLayout()?.shape
     if (!active || !focus || !groupIds(active.tree).includes(focus)) {
-      throw new Error('分屏已变更')
+      throw new Error(word('paneChanged'))
     }
     const before = groupIds(active.tree)
     const after = before.map((key) => (key === focus ? other : key === other ? focus : key))
@@ -103,7 +106,7 @@ function Layouts({
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className="flex flex-wrap gap-1">
-        {options.map(([value, label, Icon]) => (
+        {options.map(([value, Icon]) => (
           <Button
             key={value}
             variant="outline"
@@ -111,13 +114,13 @@ function Layouts({
             onClick={() => void run(() => applyHere(shapeFor(value), true))}
           >
             <Icon />
-            {label}
+            {word(value)}
           </Button>
         ))}
       </div>
       {focus && groups && groups.length > 1 && (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-xs text-muted-foreground">当前分屏交换到</span>
+          <span className="text-xs text-muted-foreground">{word('swap')}</span>
           {groups
             .filter((g) => g.id !== focus)
             .map((g) => {
@@ -131,7 +134,7 @@ function Layouts({
                 >
                   <ArrowLeftRight />
                   <span className="max-w-36 truncate">
-                    {t?.customLabel || t?.label || '空白分屏'}
+                    {t?.customLabel || t?.label || word('empty')}
                   </span>
                 </Button>
               )
@@ -141,9 +144,9 @@ function Layouts({
       <div className="flex flex-wrap gap-2 border-t pt-3">
         {(
           [
-            ['project', '当前项目'],
-            ['template', '通用模板'],
-            ['all', '所有项目']
+            ['project', word('project')],
+            ['template', word('template')],
+            ['all', word('all')]
           ] as const
         ).map(([v, label]) => (
           <Button
@@ -162,24 +165,24 @@ function Layouts({
       </div>
       <p className="text-xs text-muted-foreground">
         {filter === 'template'
-          ? '只保存当前窗口的分屏结构和比例，其他项目也能用。'
+          ? word('templateHelp')
           : filter === 'project'
-            ? '保存所有正在显示同一工作区的窗口位置和分屏。'
-            : '保存各窗口当前显示的工作区及其排列。应用前请打开对应项目和窗口。'}
+            ? word('projectHelp')
+            : word('allHelp')}
       </p>
       <div className="flex gap-2">
         <Input
-          aria-label="方案名称"
+          aria-label={word('name')}
           value={name}
           maxLength={48}
           onChange={(e) => setName(e.target.value)}
-          placeholder="方案名称"
+          placeholder={word('name')}
         />
         <Button
           disabled={!name.trim()}
           onClick={() => void run(() => savePreset(name.trim(), scope), false)}
         >
-          保存当前布局
+          {word('save')}
         </Button>
       </div>
       {visible.length > 0 && (
@@ -193,8 +196,8 @@ function Layouts({
               >
                 <span className="truncate">{p.name}</span>
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {p.slots.length} 窗口 ·{' '}
-                  {p.slots.reduce((n, s) => n + s.state.shape.tabs.length, 0)} 分屏
+                  {p.slots.length} {word('windows')} ·{' '}
+                  {p.slots.reduce((n, s) => n + s.state.shape.tabs.length, 0)} {word('panes')}
                 </span>
               </Button>
               {remove === p.name ? (
@@ -203,13 +206,13 @@ function Layouts({
                   variant="destructive"
                   onClick={() => void run(() => deletePreset(p), false)}
                 >
-                  确认删除
+                  {word('deleteConfirm')}
                 </Button>
               ) : (
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`删除 ${p.name}`}
+                  aria-label={`${word('delete')} ${p.name}`}
                   onClick={() => setRemove(p.name)}
                 >
                   <Trash2 />
@@ -232,7 +235,7 @@ function Layouts({
           onClick={() => undo && void run(() => applyHere(undo, false))}
         >
           <Undo2 />
-          撤销分屏调整
+          {word('undo')}
         </Button>
         <Button
           variant="ghost"
@@ -240,9 +243,9 @@ function Layouts({
           disabled={!hasUndo()}
           onClick={() => void run(undoPreset)}
         >
-          撤销窗口方案
+          {word('undoAll')}
         </Button>
-        {busy && <span className="text-xs text-muted-foreground">正在调整…</span>}
+        {busy && <span className="text-xs text-muted-foreground">{desktopCopy('adjusting')}</span>}
       </div>
     </fieldset>
   )
@@ -250,8 +253,8 @@ function Layouts({
 export function openLayouts() {
   const lock = panelLock()
   return requestDeskPanel<boolean>(
-    '窗口与分屏布局',
-    '点选即可应用。分屏变少时标签会合并，新增分屏优先复用现有标签。',
+    desktopCopy('layoutsTitle'),
+    desktopCopy('layoutHelp'),
     (done) => <Layouts lock={lock} done={done} />,
     { busy: lock.busy }
   )

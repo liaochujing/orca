@@ -1,14 +1,14 @@
+import { terminalPaths } from './terminal-paths'
+import { useDeskCopy } from '@/custom/desktop-copy'
 import { startQuote, openDraft } from '@/custom/desk-actions'
 import { Clipboard, FolderOpen, Pencil, Quote } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import type { TerminalTarget } from './terminal-registry'
-export function TerminalToolsMenu({
-  draftTarget,
-  paths
-}: {
-  draftTarget: TerminalTarget | null
-  paths?: { open: () => void; paste?: () => void }
-}) {
+export function TerminalToolsMenu({ draftTarget }: { draftTarget: TerminalTarget | null }) {
+  const word = useDeskCopy()
+  const paths = draftTarget
+    ? terminalPaths(draftTarget.context, draftTarget.pane, draftTarget.context.paneCwdRef)
+    : undefined
   return (
     <>
       {draftTarget?.pane.terminal.hasSelection() && (
@@ -18,7 +18,7 @@ export function TerminalToolsMenu({
           }}
         >
           <Quote />
-          引用到其他终端…
+          {word('quoteMenu')}
         </DropdownMenuItem>
       )}
       {draftTarget && (
@@ -28,19 +28,20 @@ export function TerminalToolsMenu({
           }}
         >
           <Pencil />
-          编辑终端输入…<DropdownMenuShortcut>Ctrl+Shift+F8</DropdownMenuShortcut>
+          {word('editMenu')}
+          <DropdownMenuShortcut>{['Ctrl', 'Shift', 'F8'].join('+')}</DropdownMenuShortcut>
         </DropdownMenuItem>
       )}
       {paths?.paste && (
         <DropdownMenuItem onSelect={paths.paste}>
           <Clipboard />
-          粘贴为 WSL 路径…
+          {word('pastePath')}
         </DropdownMenuItem>
       )}
       {paths && (
         <DropdownMenuItem onSelect={paths.open}>
           <FolderOpen />
-          在资源管理器中打开当前目录
+          {word('explore')}
         </DropdownMenuItem>
       )}
     </>

@@ -1,3 +1,4 @@
+import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useEffect, useState, useRef } from 'react'
 import {
   Monitor,
@@ -24,7 +25,6 @@ import { useViews } from './Queue'
 import { ScreenMap } from './ScreenMap'
 import type { Tree } from './layout-model'
 
-const labels = { working: '运行中', attention: '待处理', idle: '空闲', done: '已完成' }
 const icons = { working: Activity, attention: MessageCircleQuestion, idle: Circle, done: Check }
 type Select = (location: DeskLocation) => void
 type Context = {
@@ -41,12 +41,13 @@ function age(since: number) {
   }
   const minutes = Math.max(0, Math.floor((Date.now() - since) / 60000))
   return minutes === 0
-    ? '刚刚'
+    ? desktopCopy('now')
     : minutes < 60
-      ? `${minutes} 分钟`
-      : `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`
+      ? `${minutes}m`
+      : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 function Tile({ group, context }: { group: DeskGroup; context: Context }) {
+  const word = useDeskCopy()
   const { choose, drag, current, tasks, numbers } = context
   const active = group.tabs.find((t) => t.tabId === group.active) ?? group.tabs[0]
   const accent = SPLIT_PANE_ACCENT_PALETTE.find((p) => p.id === group.color)
@@ -54,7 +55,7 @@ function Tile({ group, context }: { group: DeskGroup; context: Context }) {
   if (!active) {
     return (
       <div className="flex min-h-20 items-center justify-center rounded-md border text-xs text-muted-foreground">
-        空白分屏
+        {word('empty')}
       </div>
     )
   }
@@ -85,7 +86,9 @@ function Tile({ group, context }: { group: DeskGroup; context: Context }) {
           >
             <span className="flex w-full min-w-0 items-center gap-2">
               {number > 0 && number <= 9 && <ShortcutKeyCombo keys={[String(number)]} />}
-              <span className="truncate text-[13px] font-medium">{tab.title || '未命名标签'}</span>
+              <span className="truncate text-[13px] font-medium">
+                {tab.title || word('untitled')}
+              </span>
             </span>
             {task && Icon && (
               <span
@@ -93,7 +96,7 @@ function Tile({ group, context }: { group: DeskGroup; context: Context }) {
               >
                 <Icon className="size-3.5 shrink-0" />
                 <span className="truncate">
-                  {labels[task.bucket]} · {task.agent} · {age(task.since)}
+                  {word(task.bucket)} · {task.agent} · {age(task.since)}
                 </span>
               </span>
             )}
@@ -132,6 +135,7 @@ function Region({ tree, context }: { tree: Tree; context: Context }) {
   )
 }
 function Desktop({ finish }: { finish: Select }) {
+  const word = useDeskCopy()
   const { views, error } = useViews()
   const [mode, setMode] = useState(false)
   const [source, setSource] = useState<DeskLocation | null>(null)
@@ -187,21 +191,21 @@ function Desktop({ finish }: { finish: Select }) {
     try {
       const ok = await askWindow(from.key, { kind: 'move', location: from, destination: to }, 10000)
       if (ok === true) {
-        toast.success('标签已移动')
+        toast.success(word('moved'))
         setMode(false)
         setSource(null)
       } else {
-        toast.error('请检查窗口状态。只能移到该工作区支持的目标窗口。')
+        toast.error(word('checkMove'))
       }
     } catch {
-      toast.error('标签移动失败')
+      toast.error(word('moveFailed'))
     }
     setMoving(false)
   }
   if (!views) {
     return (
       <p className="text-sm text-muted-foreground">
-        {error ? '读取窗口失败，正在重试…' : '正在读取各窗口…'}
+        {error ? word('retryWindows') : word('loadingAll')}
       </p>
     )
   }
@@ -209,10 +213,14 @@ function Desktop({ finish }: { finish: Select }) {
     <>
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="text-agent-question-text">
-          {tasks.filter((t) => t.bucket === 'attention').length} 待处理
+          {tasks.filter((t) => t.bucket === 'attention').length} {word('attention')}
         </span>
-        <span>{tasks.filter((t) => t.bucket === 'working').length} 运行中</span>
-        <span>{tasks.filter((t) => t.bucket === 'done').length} 已完成</span>
+        <span>
+          {tasks.filter((t) => t.bucket === 'working').length} {word('working')}
+        </span>
+        <span>
+          {tasks.filter((t) => t.bucket === 'done').length} {word('done')}
+        </span>
         <Button
           variant="outline"
           size="sm"
@@ -224,12 +232,12 @@ function Desktop({ finish }: { finish: Select }) {
           }}
         >
           <ArrowRightLeft />
-          {mode ? '取消移动' : '移动标签'}
+          {mode ? word('cancelMove') : word('move')}
         </Button>
       </div>
       {mode && (
         <p className="text-sm">
-          {source ? `已选「${source.title}」，请选择目标窗口。` : '先选择要移动的标签。'}
+          {source ? `${source.title} · ${word('pickWindow')}` : word('selectTab')}
         </p>
       )}
       <ScreenMap
@@ -260,10 +268,10 @@ function Desktop({ finish }: { finish: Select }) {
           >
             <div className="flex h-7 items-center gap-2 text-xs">
               <Monitor className="size-4 shrink-0" />
-              窗口 {index + 1}
+              {word('window')} {index + 1}
               <span className="truncate font-semibold">{view?.project}</span>
               {win.key === currentWindowKey() && (
-                <span className="text-muted-foreground">当前</span>
+                <span className="text-muted-foreground">{word('current')}</span>
               )}
               {source && source.key !== win.key && (
                 <Button
@@ -272,7 +280,7 @@ function Desktop({ finish }: { finish: Select }) {
                   size="xs"
                   onClick={() => void move(source, win.key)}
                 >
-                  移到此处
+                  {word('moveHere')}
                 </Button>
               )}
             </div>
@@ -290,7 +298,7 @@ function Desktop({ finish }: { finish: Select }) {
               />
             ) : (
               <span className="text-xs text-muted-foreground">
-                {view ? '没有活动工作区' : '窗口未响应，正在重试…'}
+                {view ? word('inactive') : word('windowRetry')}
               </span>
             )}
           </section>
@@ -301,8 +309,8 @@ function Desktop({ finish }: { finish: Select }) {
 }
 export async function overview() {
   const target = await requestDeskPanel<DeskLocation>(
-    '多屏总览',
-    '点击标签或按 1–9 定位分屏。拖动标签到同一项目的其他窗口，按 Esc 退出。',
+    desktopCopy('overviewTitle'),
+    desktopCopy('overviewHelp'),
     (finish) => <Desktop finish={finish} />,
     { wide: true }
   )

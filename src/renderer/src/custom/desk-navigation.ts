@@ -1,3 +1,4 @@
+import { desktopCopy } from '@/custom/desktop-copy'
 import { selectActiveProjectBadgeInfo } from '@/app-shell/chrome/CollapsedSidebarProjectBadge'
 import { resolveSplitPaneAccentsByGroupId } from '@/components/tab-group/panel/split-pane-accent-colors'
 import { shownLayout } from './window-arrangement'
@@ -209,7 +210,7 @@ export async function visitDeskLocation(location: DeskLocation, returning = fals
     back: samePlace(back, location) ? null : back
   })
   if (ok !== true) {
-    toast.error('目标窗口忙或标签已变更，请重新打开总览。')
+    toast.error(desktopCopy('busy'))
     if (returning) {
       setOrigin(null)
     }
@@ -218,7 +219,7 @@ export async function visitDeskLocation(location: DeskLocation, returning = fals
   if (location.key !== currentWindowKey()) {
     setOrigin(null)
     if (!(await focusWindowByKey(location.key).catch(() => false))) {
-      toast.error('已定位标签，请切换到目标窗口。')
+      toast.error(desktopCopy('manualFocus'))
     }
   }
 }

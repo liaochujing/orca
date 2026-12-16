@@ -1,3 +1,4 @@
+import { desktopCopy } from '@/custom/desktop-copy'
 import type {
   DeskLayout,
   DeskShape,
@@ -24,7 +25,7 @@ export function presets(): Preset[] {
 function readBook(): Preset[] {
   const items: Preset[] = JSON.parse(localStorage.getItem(BOOK) ?? '[]')
   if (!Array.isArray(items)) {
-    throw new Error('无法读取已保存布局')
+    throw new Error(desktopCopy('invalidBook'))
   }
   return items.filter(
     (p) =>
@@ -48,7 +49,7 @@ async function slotsFor(scope: string) {
     windows.map(async (win): Promise<Slot | null> => {
       const result = await askWindow(win.key, { kind: 'layout' })
       if (result === null) {
-        throw new Error('有窗口未响应，稍后重试')
+        throw new Error(desktopCopy('busyWindow'))
       }
       if (
         !result ||
@@ -82,14 +83,14 @@ export async function savePreset(name: string, scope: string) {
         : []
       : await slotsFor(scope)
   if (!slots.length) {
-    throw new Error('没有可保存的工作区')
+    throw new Error(desktopCopy('noWorkspace'))
   }
   const list = readBook()
   if (list.some((p) => p.name === name && p.scope === scope)) {
-    throw new Error('同名方案已存在，请更换名称')
+    throw new Error(desktopCopy('duplicate'))
   }
   if (list.length >= 48) {
-    throw new Error('已保存 48 套，请先移除不需要的方案')
+    throw new Error(desktopCopy('limit'))
   }
   localStorage.setItem(BOOK, JSON.stringify([{ scope, name, slots }, ...list]))
 }
@@ -109,7 +110,7 @@ async function applySlots(saved: Slot[], live: Slot[], template: boolean, positi
       live.find((s) => match(s) && s.win.key === row.win.key) ??
       live.find((s) => match(s) && s.win.main === row.win.main)
     if (!actual) {
-      throw new Error('缺少匹配窗口。请先在对应窗口打开保存时的项目。')
+      throw new Error(desktopCopy('missing'))
     }
     used.add(actual.win.key)
     return { actual, row }
@@ -131,7 +132,7 @@ async function applySlots(saved: Slot[], live: Slot[], template: boolean, positi
     )
   )
   if (results.some((ok) => ok !== true)) {
-    throw new Error('部分调整未确认。请检查各窗口，可尝试撤销，终端不会被关闭。')
+    throw new Error(desktopCopy('partialLayout'))
   }
 }
 export async function applyPreset(p: Preset) {
@@ -143,7 +144,7 @@ export async function applyPreset(p: Preset) {
 export async function applyHere(shape: DeskShape, template: boolean) {
   const state = captureLayout()
   if (!state) {
-    throw new Error('请先打开目标工作区')
+    throw new Error(desktopCopy('targetWorkspace'))
   }
   const ok = await askWindow(currentWindowKey(), {
     kind: 'restore',
@@ -152,7 +153,7 @@ export async function applyHere(shape: DeskShape, template: boolean) {
     template
   })
   if (ok !== true) {
-    throw new Error('调整未完成，请检查分屏或尝试撤销')
+    throw new Error(desktopCopy('incomplete'))
   }
 }
 export function previousHere() {

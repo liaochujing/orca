@@ -1,3 +1,4 @@
+import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
@@ -70,6 +71,7 @@ export function answerTerminalQuery(q: Extract<DeskQuery, { kind: 'terminals' | 
 }
 type Candidate = { key: string; label: string; target: DeskTerminal }
 function Picker({ source, pick }: { source: DeskTerminal; pick: (row: Candidate) => void }) {
+  const word = useDeskCopy()
   const [choices, setChoices] = useState<Candidate[] | null>(null)
   const [error, setError] = useState(false)
   useEffect(() => {
@@ -96,10 +98,10 @@ function Picker({ source, pick }: { source: DeskTerminal; pick: (row: Candidate)
                 key: win.key,
                 label:
                   win.key === currentWindowKey()
-                    ? '当前窗口'
+                    ? word('currentWindow')
                     : win.main
-                      ? '主窗口'
-                      : `窗口 ${i + 1}`
+                      ? word('mainWindow')
+                      : `${desktopCopy('window')} ${i + 1}`
               }))
           })
         )
@@ -117,14 +119,12 @@ function Picker({ source, pick }: { source: DeskTerminal; pick: (row: Candidate)
     return () => {
       stale = true
     }
-  }, [source])
+  }, [source, word])
   return (
     <div className="scrollbar-sleek max-h-72 overflow-auto">
-      {error && <p className="text-sm text-destructive">部分窗口未响应，请稍后重新打开。</p>}
-      {!choices && !error && <p className="text-sm">正在读取窗口…</p>}
-      {choices?.length === 0 && (
-        <p className="text-sm">同一工作区中没有其它在线终端。请先打开目标终端。</p>
-      )}
+      {error && <p className="text-sm text-destructive">{word('partial')}</p>}
+      {!choices && !error && <p className="text-sm">{word('loading')}</p>}
+      {choices?.length === 0 && <p className="text-sm">{word('missingTerminals')}</p>}
       {choices?.map(({ target, label, key }) => (
         <Button
           key={target.id}
@@ -147,25 +147,25 @@ export async function quoteSelection(
   text = readTerminalClipboardSelection(t.pane.terminal)
 ) {
   if (!text.trim() || text.length > MAX_QUOTE) {
-    toast.error('请选择非空文本，最多 128 K 字符')
+    toast.error(desktopCopy('size'))
     return
   }
   const source = ref(t)
   const choice = await requestDeskPanel<Candidate>(
-    '引用到其他终端',
-    `从「${source.title}」追加 ${text.length} 字到目标草稿，不会自动发送。`,
+    desktopCopy('quote'),
+    `${source.title} · ${text.length} ${desktopCopy('characters')} · ${desktopCopy('quoteHelp')}`,
     (finish) => <Picker source={source} pick={finish} />
   )
   if (!choice) {
     return
   }
   if (!t.current()) {
-    toast.error('来源已变更，请重新选择')
+    toast.error(desktopCopy('sourceChanged'))
     return
   }
   const ok = await askWindow(choice.key, { kind: 'quote', target: choice.target, text })
   if (ok !== true) {
-    toast.error(ok === null ? '未收到确认，请检查目标草稿。' : '终端已变更或正在编辑，请稍后重试。')
+    toast.error(ok === null ? desktopCopy('noAck') : desktopCopy('targetBusy'))
   } else if (choice.key !== currentWindowKey()) {
     void focusWindowByKey(choice.key)
   }

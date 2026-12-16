@@ -1,3 +1,4 @@
+import { useDeskCopy } from '@/custom/desktop-copy'
 import type { DeskWindow } from '../../../shared/window-ownership/desktop-tools'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ export function ScreenMap({
   windows: DeskWindow[]
   locate: (key: string) => void
 }) {
+  const word = useDeskCopy()
   if (!windows.length) {
     return null
   }
@@ -61,7 +63,7 @@ export function ScreenMap({
                     <Button
                       key={win.key}
                       size="icon-xs"
-                      aria-label={`查看窗口 ${windows.indexOf(win) + 1}`}
+                      aria-label={`${word('viewWindow')} ${windows.indexOf(win) + 1}`}
                       variant={win.key === own ? 'default' : 'outline'}
                       onClick={() => locate(win.key)}
                     >

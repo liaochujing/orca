@@ -1,3 +1,5 @@
+import type { PaneCwdMap } from '@/components/terminal-pane/layout/split/resolve-split-cwd'
+import { desktopCopy } from '@/custom/desktop-copy'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -5,15 +7,18 @@ import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/nativ
 import type { TerminalPaneMenuPasteContext } from '@/components/terminal-pane/input/paste/terminal-pane-menu-paste'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 
-const terminals = new Set<TerminalPaneMenuPasteContext>()
+type TerminalContext = TerminalPaneMenuPasteContext & { paneCwdRef: React.RefObject<PaneCwdMap> }
+const terminals = new Set<TerminalContext>()
 export function useDesktopTerminal({
   tabId,
   worktreeId,
   managerRef,
   paneTransportsRef,
+  cwd,
+  paneCwdRef,
   forceBracketedMultilineTextPaste,
   onPasteError
-}: TerminalPaneMenuPasteContext) {
+}: TerminalContext) {
   useEffect(() => {
     if (!isWindowsDesktopClient()) {
       return
@@ -23,6 +28,8 @@ export function useDesktopTerminal({
       worktreeId,
       managerRef,
       paneTransportsRef,
+      cwd,
+      paneCwdRef,
       forceBracketedMultilineTextPaste,
       onPasteError
     }
@@ -35,12 +42,14 @@ export function useDesktopTerminal({
     worktreeId,
     managerRef,
     paneTransportsRef,
+    cwd,
+    paneCwdRef,
     forceBracketedMultilineTextPaste,
     onPasteError
   ])
 }
 
-export function terminalTarget(context: TerminalPaneMenuPasteContext, pane: ManagedPane) {
+export function terminalTarget(context: TerminalContext, pane: ManagedPane) {
   const { tabId, worktreeId } = context
   const transport = context.paneTransportsRef.current.get(pane.id)
   const host = transport?.getExecutionHostId?.()
@@ -55,9 +64,11 @@ export function terminalTarget(context: TerminalPaneMenuPasteContext, pane: Mana
     return null
   }
   const tab = useAppStore.getState().tabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
-  const name = tab?.customTitle || tab?.title || '终端'
+  const name = tab?.customTitle || tab?.title || desktopCopy('terminal')
   const title =
-    (context.managerRef.current?.getPaneCount() ?? 1) > 1 ? `${name} · 窗格 ${pane.id}` : name
+    (context.managerRef.current?.getPaneCount() ?? 1) > 1
+      ? `${name} · ${desktopCopy('pane')} ${pane.id}`
+      : name
   function current() {
     return (
       context.paneTransportsRef.current.get(pane.id) === transport &&

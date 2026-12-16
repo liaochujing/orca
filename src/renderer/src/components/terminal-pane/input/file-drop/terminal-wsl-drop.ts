@@ -1,3 +1,4 @@
+import { desktopCopy } from '@/custom/desktop-copy'
 import { previewPaths } from '@/custom/PathPreview'
 import { desktopDistro, onWindowsWsl } from '@/custom/wsl-desktop'
 import { wslSpelling } from '@/custom/wsl-paths'
@@ -45,7 +46,7 @@ export async function handleWslDrop(
             'driving'
           ))
         ) {
-          toast.error('终端已切换，未插入目录')
+          toast.error(desktopCopy('dropChanged'))
         } else {
           recordTerminalUserInputForLeaf(tabId, pane.leafId)
         }
