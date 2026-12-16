@@ -22,6 +22,12 @@ export function useDeskShortcuts() {
       ) {
         return
       }
+      if (e.key === 'F9' || e.key === 'F10') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        void import('./Queue').then((m) => (e.key === 'F9' ? m.nextTask() : m.returnToOrigin()))
+        return
+      }
       if (e.key === 'F8') {
         const target = liveTerminals().find((t) =>
           t.pane.container.contains(document.activeElement)

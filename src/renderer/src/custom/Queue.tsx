@@ -1,0 +1,141 @@
+import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { requestDeskPanel } from './DeskPanel'
+import { readOrigin } from './return-point'
+import { allViews, currentLocation, samePlace, visit, type WindowView } from './desk-navigation'
+import type { DeskTask, DeskLocation } from '../../../shared/window-ownership/desktop-tools'
+
+export function useViews() {
+  const [views, setViews] = useState<WindowView[]>()
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let dead = false
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = async () => {
+      try {
+        const result = await allViews()
+        if (!dead) {
+          setViews(result)
+          setError(result.some((row) => !row.view))
+        }
+      } catch {
+        if (!dead) {
+          setError(true)
+        }
+      }
+      if (!dead) {
+        timer = setTimeout(() => void refresh(), 3000)
+      }
+    }
+    void refresh()
+    return () => {
+      dead = true
+      clearTimeout(timer)
+    }
+  }, [])
+  return { views, error }
+}
+
+const labels = { attention: '待处理', working: '运行中', done: '已完成', idle: '空闲' }
+function waiting(tasks: DeskTask[]) {
+  return tasks.filter((t) => t.bucket === 'attention').sort((a, b) => a.since - b.since)
+}
+function TaskList({ pick }: { pick: (loc: DeskLocation) => void }) {
+  const { views, error } = useViews()
+  const tasks = views?.flatMap((row) => row.view?.tasks ?? []) ?? []
+  const [bucket, setBucket] = useState<DeskTask['bucket']>('attention')
+  const rows =
+    bucket === 'attention'
+      ? waiting(tasks)
+      : tasks.filter((t) => t.bucket === bucket).sort((a, b) => b.since - a.since)
+  return (
+    <>
+      <div className="flex flex-wrap gap-1">
+        {(['attention', 'working', 'done', 'idle'] as const).map((k) => (
+          <Button
+            key={k}
+            size="sm"
+            variant={k === bucket ? 'secondary' : 'ghost'}
+            aria-pressed={bucket === k}
+            onClick={() => setBucket(k)}
+          >
+            {labels[k]} {tasks.filter((t) => t.bucket === k).length}
+          </Button>
+        ))}
+      </div>
+      {error && <div className="text-sm text-destructive">有窗口未响应，将自动刷新。</div>}
+      <div className="max-h-80 overflow-y-auto scrollbar-sleek">
+        {rows.map(({ location, project, agent, detail }, i) => (
+          <Button
+            key={JSON.stringify([location.key, location.tabId, location.leafId])}
+            variant="ghost"
+            className="h-auto w-full flex-col items-start gap-1 py-2 text-left"
+            onClick={() => pick(location)}
+          >
+            <span className="w-full truncate font-medium">
+              {i + 1}. {location.title}
+            </span>
+            <span className="w-full truncate text-xs text-muted-foreground">
+              {project} · {agent} · 窗口{' '}
+              {(views ?? []).findIndex((row) => row.win.key === location.key) + 1}
+            </span>
+            {detail && <span className="w-full truncate text-xs">{detail}</span>}
+          </Button>
+        ))}
+        {!rows.length && (
+          <div className="py-6 text-center text-sm text-muted-foreground">
+            {!views ? '正在读取窗口…' : `没有「${labels[bucket]}」的会话`}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+export async function openQueue() {
+  const loc = await requestDeskPanel<DeskLocation>(
+    'Agent 队列',
+    '待处理按等待时间排序。选择会话可直接定位，返回键会保留最初的位置。',
+    (pick) => <TaskList pick={pick} />
+  )
+  if (loc) {
+    await visit(loc)
+  }
+}
+let jumping = false
+export async function nextTask() {
+  if (jumping) {
+    return
+  }
+  jumping = true
+  try {
+    const current = currentLocation()
+    const views = await allViews()
+    if (!samePlace(current, currentLocation()) && current) {
+      toast.info('当前位置已改变，请重试')
+      return
+    }
+    const tasks = waiting(views.flatMap((row) => row.view?.tasks ?? []))
+    const index = tasks.findIndex((t) => samePlace(t.location, current))
+    const next = tasks[(index + 1) % tasks.length]
+    if (next && !samePlace(next.location, current)) {
+      await visit(next.location)
+    } else {
+      toast.info(
+        views.some((row) => !row.view) ? '有窗口未响应，请打开队列查看。' : '没有其他待处理的 Agent'
+      )
+    }
+  } catch {
+    toast.error('无法读取窗口状态')
+  } finally {
+    jumping = false
+  }
+}
+export async function returnToOrigin() {
+  const where = readOrigin()
+  if (where) {
+    await visit(where, true)
+  } else {
+    toast.info('没有可返回的位置')
+  }
+}

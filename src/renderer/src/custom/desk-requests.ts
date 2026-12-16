@@ -13,6 +13,9 @@ export type {
 const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | null) => void }>()
 async function execute(query: DeskQuery): Promise<DeskAnswer> {
   switch (query.kind) {
+    case 'snapshot':
+    case 'visit':
+      return (await import('./desk-navigation')).navigationQuery(query)
     case 'quote':
     case 'terminals':
       return (await import('./QuoteMenu')).answerTerminalQuery(query)
