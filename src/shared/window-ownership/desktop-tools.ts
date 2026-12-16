@@ -1,3 +1,4 @@
+import type { TabGroupLayoutNode } from '../workspace-layout/tab-groups/tab-types'
 import type { WindowBoundsRect } from './window-ownership-contracts'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
@@ -37,14 +38,19 @@ export type DeskTask = {
   since: number
 }
 export type DeskView = { tasks: DeskTask[]; current: DeskLocation | null }
+export type DeskShape = { tree: TabGroupLayoutNode; tabs: string[][] }
+export type DeskLayout = { scope: string; shape: DeskShape }
 export type DeskQuery =
+  | { kind: 'layout' }
+  | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
   | { kind: 'terminals'; worktreeId: string; host: ExecutionHostId }
   | { kind: 'quote'; target: DeskTerminal; text: string }
-export type DeskAnswer = DeskTerminal[] | boolean | DeskView
+export type DeskAnswer = DeskTerminal[] | boolean | DeskView | DeskLayout
 export type DeskMessage = { id: string; query: DeskQuery } | { id: string; answer: DeskAnswer }
 export type DeskApi = {
+  deskBounds?: (win: DeskWindow) => Promise<boolean>
   deskWindows?: () => Promise<DeskWindow[]>
   deskRoute?: (to: string, message: DeskMessage) => Promise<boolean>
   onDeskMessage?: (receive: (from: string, message: DeskMessage) => void) => () => void

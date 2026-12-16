@@ -1,3 +1,5 @@
+import { snapSplit } from '@/custom/layout-model'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { useTranslate } from '@/i18n/use-translate'
@@ -236,10 +238,14 @@ export function ResizeHandle({
         if (dragged === null) {
           return
         }
+        const snapped =
+          gutter && isWindowsDesktopClient() && !pointerEvent.shiftKey && dragged !== startRatio
+            ? snapSplit(dragged, availablePx)
+            : dragged
         const clamped =
           secondPaneMinWidth === undefined
-            ? dragged
-            : Math.min(dragged, getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx))
+            ? snapped
+            : Math.min(snapped, getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx))
         draggedRatio = clamped
         // The read-out follows the drag; the store commits once on release.
         handle.setAttribute('aria-valuenow', String(Math.round(clamped * 100)))
@@ -341,7 +347,7 @@ export function ResizeHandle({
       window.addEventListener('pointerdown', onNextPointerDown, true)
       activeResizeCleanupRef.current = cleanup
     },
-    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
+    [gutter, isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
   const onKeyDown = useCallback(
@@ -428,6 +434,14 @@ export function ResizeHandle({
       )}
       aria-valuenow={valueNow}
       aria-valuetext={`${valueNow}%`}
+      onDoubleClick={
+        gutter && isWindowsDesktopClient()
+          ? (e) => {
+              e.stopPropagation()
+              onRatioChange(Math.min(0.5, (percentCap ?? 100) / 100))
+            }
+          : undefined
+      }
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
     >

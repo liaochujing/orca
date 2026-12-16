@@ -23,6 +23,12 @@ export function useDeskShortcuts() {
       ) {
         return
       }
+      if (e.key === 'F5') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        void import('./Layouts').then((m) => m.openLayouts())
+        return
+      }
       if (e.key === 'F9' || e.key === 'F10') {
         e.preventDefault()
         e.stopImmediatePropagation()

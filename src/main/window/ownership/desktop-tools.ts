@@ -1,3 +1,4 @@
+import { applyDeskBounds } from './desk-bounds'
 import { screen, type ipcMain } from 'electron'
 import { fullAppWindows, windowOfSender, appWindowByKey } from '../app-window-registry'
 import type { DeskMessage, DeskWindow } from '../../../shared/window-ownership/desktop-tools'
@@ -6,6 +7,11 @@ export function registerDesktopTools(
   bind: typeof ipcMain.handle,
   check: (channel: string, sender: Electron.WebContents) => void
 ) {
+  bind('ownership:deskBounds', (event, saved: DeskWindow) => {
+    check('ownership:deskBounds', event.sender)
+    const entry = windowOfSender(event.sender)
+    return !!entry && applyDeskBounds(entry.window, saved)
+  })
   bind('ownership:deskWindows', (event): DeskWindow[] => {
     check('ownership:deskWindows', event.sender)
     if (process.platform !== 'win32') {

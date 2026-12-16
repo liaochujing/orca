@@ -1,3 +1,4 @@
+import { resizeArrangement } from '@/custom/window-arrangement'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import TabGroupPanel from './TabGroupPanel'
 import {
@@ -121,9 +122,11 @@ function SplitNode({
         secondPaneMinWidth={secondPaneMinWidth}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
-        onRatioChange={(nextRatio) =>
-          setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
-        }
+        onRatioChange={(nextRatio) => {
+          if (!resizeArrangement(worktreeId, nodePath, nextRatio)) {
+            setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
+          }
+        }}
       />
       <div
         className="flex min-w-0 min-h-0 overflow-hidden"

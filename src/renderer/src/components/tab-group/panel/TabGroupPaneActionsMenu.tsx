@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Ellipsis, X } from 'lucide-react'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { Ellipsis, PanelsTopLeft, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +54,14 @@ function PaneActionsMenuBody({
   const hasQuickCommands = Boolean(quickCommandsMenu)
   return (
     <>
+      {isWindowsDesktopClient() && (
+        <DropdownMenuItem
+          onSelect={() => void import('@/custom/Layouts').then((m) => m.openLayouts())}
+        >
+          <PanelsTopLeft />
+          窗口与分屏布局…
+        </DropdownMenuItem>
+      )}
       {hasSplitGroups ? (
         <>
           <SplitPaneColorMenuSection groupId={groupId} activeColorId={splitAccentColorId} />

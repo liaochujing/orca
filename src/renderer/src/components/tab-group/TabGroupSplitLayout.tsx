@@ -1,3 +1,4 @@
+import { useArrangement } from '@/custom/window-arrangement'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { TabGroupSplitNodeTree } from './TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from './WorkspaceTabDragLayer'
@@ -7,7 +8,7 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 
 /** Compose main-window chrome around the shared drag scope/tree; other hosts supply their own chrome. */
 export default function TabGroupSplitLayout({
-  layout,
+  layout: original,
   worktreeId,
   focusedGroupId,
   isWorktreeActive
@@ -17,6 +18,7 @@ export default function TabGroupSplitLayout({
   focusedGroupId?: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
+  const layout = useArrangement(worktreeId, original, isWorktreeActive)
   const isTeammateWorkspace = isPersonWorkspaceKey(worktreeId)
   const showTeammateBanner = isTeammateWorkspace && isWorktreeActive
   return (

@@ -25,6 +25,7 @@ import {
 import type { WindowOwnershipApi } from './ownership-api'
 
 export const ownershipApi: WindowOwnershipApi = {
+  deskBounds: (win) => ipcRenderer.invoke('ownership:deskBounds', win),
   deskWindows: () => ipcRenderer.invoke('ownership:deskWindows'),
   deskRoute: (to, message) => ipcRenderer.invoke('ownership:deskRoute', to, message),
   onDeskMessage: (receive) =>
