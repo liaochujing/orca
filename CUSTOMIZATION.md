@@ -14,13 +14,12 @@
 2. **严格区分“上游 Bug 修复”与“个人交互偏好”**：
    - **A 类（上游 Bug 修复）**：明确提给上游 Issue/PR，一旦上游合入，在后续 `rebase` 时自动丢弃或手动 `--skip`，并从本文件登记表移至“已归档”，避免长期背维护债。
    - **B 类（个人交互偏好）**：属于个人长期习惯，上游可能不采纳，随每次 `rebase` 长期保留。
-3. **零冲突隔离定制资产（覆盖 Claude / Antigravity / Codex 三端自动加载）**：
+3. **零冲突隔离定制资产（单真源 + 三端薄入口）**：
    - **不要直接修改上游 `AGENTS.md` 或 `.claude/settings.json`**；
-   - 本地规则、文档和工具脚本统一放在上游不存在的专属路径：
-     - `CUSTOMIZATION.md`：完整定制与编译手册（人机通用）
-     - `.claude/rules/custom-orca.md`：**Claude Code** 自动常驻加载
-     - `.agents/rules/custom-orca.md`（`trigger: always_on`）：**Antigravity (`agy`)** 自动常驻加载
-     - `AGENTS.override.md`：**Codex CLI** 自动优先加载（内部同时指引读取上游 `AGENTS.md`）
+   - **`CUSTOMIZATION.md` 是唯一真源（SSOT）**：所有 A/B 类定制清单、流程与排障只维护在此处；后续增删定制只需更新本文件，三端薄入口几乎无需再改动：
+     - `.claude/rules/custom-orca.md`：**Claude Code** 自动常驻加载（薄入口，指向本文件）
+     - `.agents/rules/custom-orca.md`（`trigger: always_on`）：**Antigravity (`agy`)** 自动常驻加载（薄入口，指向本文件）
+     - `AGENTS.override.md`：**Codex CLI** 自动优先加载（薄入口，指向本文件并同时要求遵守上游 `AGENTS.md`）
      - `scripts/custom/`：同步与编译部署脚本
 4. **默认走轻量“方案 B”构建部署**：
    - Windows 侧正常安装官方签名版 Orca（复用官方 `Orca.exe`、原生 C++/Rust 模块和自动更新基础），本仓库仅编译 JS 层（`build:cli` + `build:electron-vite`），再重打包替换 `app.asar` 与 `app.asar.unpacked/out/**`，全程带不可变备份与一键回滚。
