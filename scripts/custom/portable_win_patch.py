@@ -2,6 +2,7 @@
 
 import hashlib
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -62,6 +63,8 @@ def package_update(stage: Path, dest: Path, version: str, rebuilt: list[str], he
         script = (source / "portable-update.ps1").read_text(encoding="utf-8")
         script = (
             script.replace("@VERSION@", version)
+            .replace("@BUILT@", str(time.time_ns()))
+            .replace("# @CLEANUP@", (source / "portable-cleanup.ps1").read_text(encoding="utf-8").rstrip())
             .replace("@ARCHIVE@", digest)
             .replace("@PAYLOAD@", sha256(payload))
             .replace("@REBUILT@", ", ".join(f"'{Path(item).name}'" for item in rebuilt))

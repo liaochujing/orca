@@ -1,11 +1,12 @@
 #requires -Version 5.1
 param(
-    [ValidateSet('Apply', 'Rollback', 'Check')][string]$Action = 'Apply',
+    [ValidateSet('Apply', 'Rollback', 'Check', 'Clean')][string]$Action = 'Apply',
     [string]$InstallDir,
     [switch]$NoLaunch
 )
 $ErrorActionPreference = 'Stop'
 $version = '@VERSION@'
+$builtAt = @BUILT@
 $archiveHash = '@ARCHIVE@'
 $payloadHash = '@PAYLOAD@'
 $rebuilt = @(@REBUILT@)
@@ -172,6 +173,8 @@ function Switch-OrcaBundle([string]$resources, [string]$incoming, [string]$outgo
     }
 }
 
+# @CLEANUP@
+
 function Update-Orca([string]$root) {
     Write-Host "Orca $version    $root"
     $resources = "$root\resources"
@@ -180,8 +183,13 @@ function Update-Orca([string]$root) {
     $live = "$resources\app.asar"
     $liveHash = Get-Sha256 $live
     $null = Read-OrcaArchive $live
-    if ($Action -eq 'Check') {
+    if ($Action -eq 'Check' -or $Action -eq 'Clean') {
         if ((Get-Sha256 $payload) -ne $payloadHash) { throw '更新包校验失败，请重新复制并解压。' }
+        if ($Action -eq 'Clean') {
+            if ($liveHash -ne $archiveHash) { throw '只有当前已安装的补丁可以清理旧包。' }
+            Clear-OlderOrcaUpdates $root
+            return
+        }
         Write-Host '客户端版本和更新包校验通过。未关闭 Orca 或更改安装文件。'
         return
     }
@@ -265,6 +273,10 @@ function Update-Orca([string]$root) {
         } finally {
             $env:PSExecutionPolicyPreference = $policy
         }
+    }
+    if (!$undo) {
+        try { Clear-OlderOrcaUpdates $root }
+        catch { Write-Warning "更新已完成，旧包清理未完成。$($_.Exception.Message)" }
     }
 }
 
