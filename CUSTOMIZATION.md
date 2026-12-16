@@ -45,6 +45,25 @@
 | **UX-4** | `feat(split-layout): style split panes as unified color-coded cards with per-pane color picker` | `src/renderer/src/components/tab-group/panel/split-pane-accent-colors.ts`<br>`src/renderer/src/components/tab-group/panel/SplitPaneColorPicker.tsx`<br>`src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx`<br>`src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx`<br>`src/renderer/src/components/tab-group/TabGroupPanel.tsx`<br>`src/renderer/src/components/tab-group/panel/TabGroupHeaderStrip.tsx`<br>`src/renderer/src/components/tab-group/panel/TabGroupStripActions.tsx`<br>`src/renderer/src/components/tab-group/panel/TabGroupPaneActionsMenu.tsx`<br>`src/renderer/src/components/floating-terminal/FloatingTerminalPanelSurface.tsx`<br>`src/renderer/src/app-shell/AppWorkspaceShell.tsx`<br>`src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts`<br>`src/renderer/src/app-shell/chrome/TitleBarOverlaySync.tsx`<br>`src/renderer/src/hooks/theme/use-split-divider-setting.ts`<br>`src/renderer/src/assets/main.css` | 1. **与侧边栏和单窗格一体化的圆角卡片分屏**：分屏时透明化外层壳边框，沟槽直接复用 `--shell-frame` 与侧边栏无缝连通，分屏间留出 `6px` 物理沟槽与同规格 `--shell-card-radius` 圆角；单终端与分屏统一柔和标题栏底色 `--unified-strip-base`，消除切换跳档与 CLI 输入框横线干扰。<br>2. **每分屏自动分配不撞色 + 手动指定持久化**：内置浅/深色自适应 8 色调色盘，同窗口新增分屏自动分配未占用颜色且关闭兄弟分屏不跳色；点击标题栏左侧彩色圆点或右上角 `⋯` 菜单可手动换色或恢复自动（`localStorage` 跨窗口同步持久化）。<br>3. **焦点清晰与原生按钮融合**：恒定 `1.5px` 柔和彩边避免切换抖动，顶行淡染向右渐隐并同步 `TitleBarOverlaySync`；同时将设置里的 `非活动窗格不透明度` 联动到非聚焦 Tab Group。 |
 | **UX-5** | `feat(titlebar): show active project badge when left sidebar is collapsed` | `src/renderer/src/app-shell/chrome/CollapsedSidebarProjectBadge.tsx`<br>`src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx` | 当左侧边栏关闭时（含拉出的副屏弹窗及主窗口折叠侧边栏），在左上角控制区右侧展示紧凑的项目上下文胶囊（带项目/分组色点，如 `分组名 / 项目名` 或 `仓库 · 分支`），完整兼容 Folder Workspace + ProjectGroup、Git Worktree 及纯远程 WSL 工作区；悬浮显示完整路径，点击直接展开左侧边栏，宽度自动参与 `ResizeObserver` 测量不遮挡标签页。 |
 
+### Windows 多窗口并行开发计划书
+
+面向同一项目目录下的多路并行开发。保留自由分屏配色和现有项目徽标，主要在 VSCode 阅读代码。以 Windows 桌面与本机 WSL 为主，继续支持文件夹工作区。所有新增入口均需兼容已打开的副窗口，避免改动其它平台的原有操作。
+
+| 次序 | 范围 | 验收目标 |
+| --- | --- | --- |
+| 1 · UX-6 | Windows / WSL 路径联动 | 文件链接可复制 Windows、WSL、相对路径。支持资源管理器打开当前目录、反向拖入目录和路径粘贴预览，保留原始粘贴。处理中文、空格、盘符、UNC，区分本机 WSL 与普通远程主机。 |
+| 2 · UX-13 | 临时多行输入框 | 终端右键和快捷键呼出，按终端留存本次会话草稿。支持中文编辑、撤销、字数行数、插入与明确发送。切换或关闭目标时不误投。 |
+| 3 · UX-7 | 选区跨终端引用 | 右键选取同项目其它终端，能辨认目标窗口与标签，先写入可编辑草稿。保留已有内容且不自动执行。 |
+| 4 · UX-8 | 待处理队列与原位返回 | 利用真实 Agent 状态，汇总待回复、运行与完成情况。支持跨窗口定位、下一项和返回原标签与分屏，尽量保留滚动和输入。 |
+| 5 · UX-9 | 标签辨识 | 复用 Agent 图标和状态，优化长标题与窄标签。悬停可辨认会话和最近动态，尊重手动标题。 |
+| 6 · UX-10、UX-14 | 浅色主题与输入位置提示 | 优化浅色层次、中文可读性、分屏焦点。切回、久置首键时短暂提示目标。尊重减少动效设置，无持续特效或后台截图。 |
+| 7 · UX-11 | 布局方案 | 项目方案、通用模板、命名保存与切换、窗口位置尺寸、分屏结构比例、交换、吸附、双击均分与撤销。优先复用存活会话，缺屏、断连或目标变化时不关闭会话。 |
+| 8 · UX-12 | Mission Control | 以显示器、窗口和分屏位置为线索，集成 Ambient 状态概览。支持键盘与鼠标直达以及已有窗口间的标签移动。只在查看时生成概览。 |
+
+每步独立提交业务变更。对路径转换、布局与目标身份等高风险逻辑做定向验证。最终统一检查格式、静态分析、类型、受影响测试，使用模拟数据在后台校验界面，构建并校验方案 B 补丁。只准备补丁，保留用户正在使用的客户端、终端和数据库。更新本登记表并附操作方法、异常处理、验证边界及回滚说明。
+
+本轮不做固定分屏职责、独立监控页、多主题、时间轴、回放、任务栏、冲突检测或自动切换输入法。
+
 ### 原生配置偏好（无需改代码，在设置 UI 配置即可）
 
 - **终端分隔线显眼配色**：`设置 → 终端` 中直接配置 `分隔线颜色（浅色/深色）`、`分隔线粗细`、`非活动窗格不透明度`。建议选用与 Shell 输出不易撞色的琥珀橙（`#F59E0B` / `#FF9F1C`）、品红紫（`#D946EF` / `#EC4899`）或珊瑚红（`#F43F5E`）。
