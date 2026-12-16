@@ -1,6 +1,6 @@
 #requires -Version 5.1
 param(
-    [ValidateSet('Apply', 'Rollback')][string]$Action = 'Apply',
+    [ValidateSet('Apply', 'Rollback', 'Check')][string]$Action = 'Apply',
     [string]$InstallDir,
     [switch]$NoLaunch
 )
@@ -180,6 +180,11 @@ function Update-Orca([string]$root) {
     $live = "$resources\app.asar"
     $liveHash = Get-Sha256 $live
     $null = Read-OrcaArchive $live
+    if ($Action -eq 'Check') {
+        if ((Get-Sha256 $payload) -ne $payloadHash) { throw '更新包校验失败，请重新复制并解压。' }
+        Write-Host '客户端版本和更新包校验通过。未关闭 Orca 或更改安装文件。'
+        return
+    }
     $undo = $Action -eq 'Rollback'
     if ($undo) {
         if ($liveHash -ne $archiveHash) { throw '当前客户端与这份更新包不匹配，无法回滚。' }
@@ -250,10 +255,15 @@ function Update-Orca([string]$root) {
         }
     }
     if (!$NoLaunch -and !(Get-OrcaProcesses $root)) {
+        # Keep the launcher's process policy out of Orca and its terminals.
+        $policy = $env:PSExecutionPolicyPreference
         try {
+            $env:PSExecutionPolicyPreference = $null
             Start-Process -FilePath "$root\Orca.exe" -WorkingDirectory $root
         } catch {
             throw "应用文件已更新，启动失败。请手动打开 $root\Orca.exe"
+        } finally {
+            $env:PSExecutionPolicyPreference = $policy
         }
     }
 }

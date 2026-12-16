@@ -290,7 +290,9 @@ Orca Windows 定制更新包 · `<ver>`
 5. 回滚时双击同一份压缩包解压出来的 `rollback-patch.bat`。脚本会自动关闭 Orca，恢复这台电脑更新前的应用文件，然后重新启动。请在回滚前保留安装目录 resources 下以 `_before-` 开头的备份文件夹。
 6. 如需指定安装目录，请在解压目录的 PowerShell 中运行以下命令，将示例路径换为 `Orca.exe` 所在目录。回滚时把 Apply 换成 Rollback。
 
-   .\update.ps1 -Action Apply -InstallDir "D:\Orca\App"
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\update.ps1" -Action Apply -InstallDir "D:\Orca\App"
+
+两个批处理入口仅在本次更新进程使用 `RemoteSigned`，无需修改电脑的长期执行策略。如果只想检查版本和更新包校验值，可在解压目录运行 `.\apply-patch.bat --check`。此操作不会退出 Orca 或安装补丁。
 
 如果 Orca 提示保存文件，请在窗口内处理。若关闭窗口后缩到了托盘或无法确认主窗口，请用托盘菜单退出。脚本最多等 60 秒，超时会停止，不强制结束进程。版本不一致时不会关闭 Orca 或替换文件。
 

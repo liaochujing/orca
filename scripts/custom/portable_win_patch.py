@@ -19,7 +19,11 @@ def launcher(action: str) -> bytes:
     lines = [
         "@echo off",
         "setlocal",
-        f'powershell.exe -NoLogo -NoProfile -File "%~dp0update.ps1" -Action {action}',
+        f'set "action={action}"',
+        'if /i "%~1"=="--check" set "action=Check"',
+        'if not "%~1"=="" if not "%action%"=="Check" exit /b 2',
+        r'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile '
+        '-ExecutionPolicy RemoteSigned -File "%~dp0update.ps1" -Action %action%',
         'set "result=%errorlevel%"',
         'if not "%result%"=="0" pause',
         "exit /b %result%",
