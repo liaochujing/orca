@@ -1,3 +1,4 @@
+import { mapRemoteWslDrivePath } from '@/lib/files/os-open/windows-path-access'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -43,6 +44,9 @@ export function getTerminalFileContext(
     }
   }
   const context = buildWorkspaceFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+  if (context.target.kind === 'environment' && !context.worktreeId) {
+    return { ...context, sourceHostResolved: false }
+  }
   const sourceHost = terminalFileSourceHost(state, context)
   if (!sourceHost) {
     // Connection lookup ignores detected rows; its null cannot turn ambiguous ownership into local access.
@@ -69,6 +73,17 @@ export function terminalPathWslDistro(
   return wslDistro === null
     ? null
     : wslDistro?.trim() || parseWslUncPath(worktreePath)?.distro || null
+}
+
+export function mapTerminalLinkPath(
+  path: string,
+  worktreePath: string,
+  context: TerminalFileContext,
+  wslDistro?: string | null
+): string {
+  const mapped = mapRemoteWslDrivePath(path, worktreePath, context)
+  const distro = context.target.kind === 'environment' || context.connectionId ? null : wslDistro
+  return mapTerminalFilePath(mapped, worktreePath, distro)
 }
 
 // WSL panes print POSIX paths even for Windows-drive worktrees; use the pane’s distro, not path shape.

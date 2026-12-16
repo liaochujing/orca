@@ -84,12 +84,12 @@ export async function resolveOwnedPathTarget(
   if (isLocallyOwned(ownerHostId)) {
     return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, store)
   }
-  if (process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(pathValue)) {
-    return validateLocalPathTarget(pathValue, win32, store)
-  }
   const access = await resolveWindowsPathAccess(ownerHostId)
   if (!access) {
     return { ok: false, reason: 'remote-runtime-unsupported' }
+  }
+  if (/^[A-Za-z]:[\\/]/.test(pathValue)) {
+    return validateLocalPathTarget(pathValue, win32, store)
   }
   // Prefer direct native drive paths for `/mnt/<drive>/...` instead of a 9P round-trip through \\wsl.localhost.
   const windowsPath = toWindowsWslDrivePath(pathValue) ?? access.toWindows(pathValue)

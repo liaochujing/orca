@@ -10,7 +10,11 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
+import {
+  isClientLocalWindowsDrivePath,
+  isLocalWindowsFileHost,
+  isWindowsDesktopClient
+} from '@/lib/files/os-open/windows-path-access'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
@@ -187,7 +191,7 @@ export async function resolveHostWorkspaceFile(
   ) {
     return null
   }
-  if (!isPairedWebClientWindow() && isClientLocalWindowsDrivePath(absolutePath)) {
+  if (!isPairedWebClientWindow() && isClientLocalWindowsDrivePath(absolutePath, context)) {
     try {
       const stat = await statRuntimePath(
         { target: CLIENT_LOCAL_FILE_TARGET, worktreeId: null, worktreePath: null },
@@ -248,8 +252,12 @@ export async function resolveHostWorkspaceFile(
       // Why: hosts grant files, not folders; the folder is still the host's, never this computer's.
       throw new HostFileRefusal(`${absolutePath} is a folder outside every workspace on its host`)
     }
-    // Why: a `~` path names the host's home, never this computer's.
-    if (source.hostFileOnly || /^~[\\/]/.test(absolutePath)) {
+    // A missing remote file must not fall through to a same-named file on this PC.
+    if (
+      source.hostFileOnly ||
+      /^~[\\/]/.test(absolutePath) ||
+      (isWindowsDesktopClient() && !isLocalWindowsFileHost(context))
+    ) {
       throw new HostFileRefusal(`File not found on its host: ${absolutePath}`)
     }
     return statClientLocalFile(environmentId, absolutePath)

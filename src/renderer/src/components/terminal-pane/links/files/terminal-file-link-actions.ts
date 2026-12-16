@@ -9,9 +9,8 @@ import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-ope
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
-  mapTerminalFilePath,
-  shouldOpenTerminalFileWithSystemDefault,
-  terminalLinkWslDistro
+  mapTerminalLinkPath,
+  shouldOpenTerminalFileWithSystemDefault
 } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
@@ -26,11 +25,9 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   getLocalPathOpenOwnerForRoute,
-  isLocalPathOpenBlocked,
   isRevealOrEditorOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
 import { isClientLocalWindowsDrivePath } from '@/lib/files/os-open/windows-path-access'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
@@ -101,20 +98,16 @@ export function buildFileLinkActions(
   t: Translate = translate,
   options?: { directoryHint?: boolean }
 ): FileLinkActions {
-  const mappedPath = mapTerminalFilePath(
-    filePath,
-    deps.worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, deps.runtimeEnvironmentId)
-  )
   const fileContext = getTerminalFileContext(
     deps.worktreeId,
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
+  const mappedPath = mapTerminalLinkPath(filePath, deps.worktreePath, fileContext, deps.wslDistro)
   const worktreeRoot = deps.confineToWorktree
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
-  const isClientLocalWindowsPath = isClientLocalWindowsDrivePath(mappedPath)
+  const isClientLocalWindowsPath = isClientLocalWindowsDrivePath(mappedPath, fileContext)
   const canOpenWithSystemDefault =
     isClientLocalWindowsPath || shouldOpenTerminalFileWithSystemDefault(fileContext)
   // A WSL host's file on this Windows desktop opens in place, with no copy to download first.
@@ -164,7 +157,6 @@ export function buildFileLinkActions(
                 'auto.components.terminal.pane.TerminalLinkActionPopover.downloadOpenWithDefaultApp',
                 'Download & open with default app'
               ),
-              // Why the open flow, not a direct download: a path the host disowns may be on this computer.
               run: () =>
                 openDetectedFilePath(filePath, line, column, {
                   ...deps,
@@ -179,19 +171,17 @@ export function buildFileLinkActions(
           run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
-  // Allow reveal for local files, local Windows drive paths in WSL sessions, and WSL host files (converted in main).
-  const revealOwner = isClientLocalWindowsPath
-    ? LOCAL_EXECUTION_HOST_ID
-    : getLocalPathOpenOwnerForRoute({
-        runtimeEnvironmentId: deps.runtimeEnvironmentId
-      })
+  const revealOwner = getLocalPathOpenOwnerForRoute({
+    runtimeEnvironmentId:
+      fileContext.target.kind === 'environment' ? fileContext.target.environmentId : null,
+    connectionId: fileContext.connectionId,
+    ownerUnresolved: !fileContext.sourceHostResolved
+  })
   const canReveal =
     !worktreeRoot &&
-    (isClientLocalWindowsPath ||
-      (canOpenWithSystemDefault &&
-        sourceOwner?.kind === 'local' &&
-        !isLocalPathOpenBlocked(revealOwner)) ||
-      (fileContext.sourceHostResolved && !isRevealOrEditorOpenBlocked(revealOwner)))
+    !fileContext.connectionId &&
+    sourceOwner?.kind !== 'ssh' &&
+    !isRevealOrEditorOpenBlocked(revealOwner)
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {

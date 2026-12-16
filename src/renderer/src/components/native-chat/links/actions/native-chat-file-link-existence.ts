@@ -69,7 +69,7 @@ export function createNativeChatFileLinkExistence(
       ) {
         throw new Error('The workspace host changed or could not be determined')
       }
-      if (isClientLocalWindowsDrivePath(target.absolutePath)) {
+      if (isClientLocalWindowsDrivePath(target.absolutePath, current)) {
         return pathExists(
           { ...target.fileContext, target: { kind: 'local' }, connectionId: undefined },
           target.absolutePath,

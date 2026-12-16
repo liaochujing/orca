@@ -132,7 +132,7 @@ export function fileLinkHandlers(
     hover: () => {
       // Only local paths (and Windows drive paths on Windows desktop) can use the Shift+modifier OS escape hatch.
       const canOpenWithSystemDefault =
-        isClientLocalWindowsDrivePath(mappedPath) ||
+        isClientLocalWindowsDrivePath(mappedPath, fileContext) ||
         shouldOpenTerminalFileWithSystemDefault(fileContext)
       const showActions = deps.getLinkActionContext
         ? deps.getLinkActionContext(paneId) !== null

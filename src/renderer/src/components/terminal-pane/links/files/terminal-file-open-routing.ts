@@ -14,9 +14,8 @@ import {
 } from './terminal-worktree-path-link'
 import {
   getTerminalFileContext,
-  mapTerminalFilePath,
-  shouldOpenTerminalFileWithSystemDefault,
-  terminalLinkWslDistro
+  mapTerminalLinkPath,
+  shouldOpenTerminalFileWithSystemDefault
 } from '../../host-files/terminal-file-path-mapping'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -56,11 +55,8 @@ export function openDetectedFilePath(
   const { runtimeEnvironmentId } = deps
   const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
-  let mappedFilePath = mapTerminalFilePath(
-    filePath,
-    worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
-  )
+  const source = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+  let mappedFilePath = mapTerminalLinkPath(filePath, worktreePath, source, deps.wslDistro)
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
   const explicitGroupRequest =
     deps.openInSourceGroup === true || deps.openInSourceGroupSurface !== undefined
@@ -88,7 +84,7 @@ export function openDetectedFilePath(
 
   void (async () => {
     let statResult
-    let fileContext = getTerminalFileContext(worktreeId, worktreePath, runtimeEnvironmentId)
+    let fileContext = source
     const sourceFileHostId =
       terminalFileSourceHost(useAppStore.getState(), fileContext) ??
       getConnectionExecutionHostId(fileContext.connectionId)

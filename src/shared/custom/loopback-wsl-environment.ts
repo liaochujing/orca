@@ -11,15 +11,17 @@ export function isLoopbackWslRuntimeEnvironment(environment: {
   name?: string | null
   orcadDeployment?: OrcadDeploymentLink | null
   sshAccess?: KnownRuntimeEnvironment['sshAccess'] | null
+  connectionDependency?: KnownRuntimeEnvironment['connectionDependency']
   endpoints?: readonly { endpoint: string }[] | null
 }): boolean {
-  if (environment.orcadDeployment || environment.sshAccess) {
+  if (environment.orcadDeployment || environment.sshAccess || environment.connectionDependency) {
     return false
   }
   if (!environment.name || !/\bwsl\b/i.test(environment.name)) {
     return false
   }
   return Boolean(
-    environment.endpoints?.some((ep) => LOOPBACK_WS_ENDPOINT_PATTERN.test(ep.endpoint))
+    environment.endpoints?.length &&
+    environment.endpoints.every((ep) => LOOPBACK_WS_ENDPOINT_PATTERN.test(ep.endpoint))
   )
 }

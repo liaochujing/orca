@@ -8,13 +8,17 @@ import {
 } from '../../../../../shared/file-access/windows-path-access'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { isLoopbackWslRuntimeEnvironment } from '../../../../../shared/custom/loopback-wsl-environment'
+import { windowsDrivePathToLinux } from '../../../../../shared/file-access/wsl-paths'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 
 type WslEnvironmentSource = readonly (Pick<
   PublicKnownRuntimeEnvironment,
   'id' | 'orcadDeployment'
 > &
-  Partial<Pick<PublicKnownRuntimeEnvironment, 'name' | 'endpoints' | 'sshAccess'>>)[]
+  Partial<
+    Pick<PublicKnownRuntimeEnvironment, 'name' | 'endpoints' | 'sshAccess' | 'connectionDependency'>
+  >)[]
 
 // Why an accessor, not an import of the store: path guards load from inside store slices.
 let readKnownEnvironments: () => WslEnvironmentSource = () => []
@@ -36,9 +40,44 @@ export function isWindowsDesktopClient(): boolean {
   return getDesktopPlatform() === 'win32'
 }
 
-/** True when a path spells a local Windows drive (`C:\...` / `D:/...`) while running on Windows Desktop. */
-export function isClientLocalWindowsDrivePath(pathValue: string): boolean {
-  return isWindowsDesktopClient() && /^[A-Za-z]:[\\/]/.test(pathValue)
+type FileHost = Pick<RuntimeFileOperationArgs, 'target' | 'connectionId'> & {
+  sourceHostResolved?: boolean
+}
+
+export function isLocalWindowsFileHost(context: FileHost): boolean {
+  if (!isWindowsDesktopClient() || context.sourceHostResolved === false || context.connectionId) {
+    return false
+  }
+  if (context.target.kind === 'local') {
+    return true
+  }
+  const host = toRuntimeExecutionHostId(context.target.environmentId)
+  return !!getWindowsPathAccess(host) || isLoopbackWslRuntimeHost(host)
+}
+
+export function isClientLocalWindowsDrivePath(pathValue: string, context: FileHost): boolean {
+  return /^[A-Za-z]:[\\/]/.test(pathValue) && isLocalWindowsFileHost(context)
+}
+
+/** A drive printed by a paired POSIX host is a mount candidate there. Only that host can confirm it. */
+export function mapRemoteWslDrivePath(path: string, root: string, context: FileHost): string {
+  if (
+    context.target.kind !== 'environment' ||
+    context.connectionId ||
+    context.sourceHostResolved === false ||
+    !/^\/(?!\/)/.test(root) ||
+    !/^[A-Za-z]:[\\/]/.test(path) ||
+    !isWindowsDesktopClient() ||
+    isLocalWindowsFileHost(context)
+  ) {
+    return path
+  }
+  const { environmentId } = context.target
+  const entry = readKnownEnvironments().find((env) => env.id === environmentId)
+  if (!entry || entry.sshAccess || entry.connectionDependency || entry.orcadDeployment) {
+    return path
+  }
+  return windowsDrivePathToLinux(path) ?? path
 }
 
 /** True for a manually paired loopback WSL environment on this Windows desktop (main resolves the real distro). */

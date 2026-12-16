@@ -1,3 +1,4 @@
+import { mapRemoteWslDrivePath } from '@/lib/files/os-open/windows-path-access'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { NativeChatHrefRoute } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
@@ -71,16 +72,25 @@ export function resolveNativeChatFileLink(
   if (route.kind !== 'file') {
     return null
   }
+  let resolved: NativeChatResolvedFileLink | null
   if (route.pathKind === 'literal') {
     const absolutePath = resolveExplicitFileLinkTargetPath(route.pathText, base)
-    return absolutePath
-      ? {
-          absolutePath,
-          line: null,
-          column: null,
-          ...(hasDirectorySeparator(route.pathText) ? { isDirectoryHint: true as const } : {})
-        }
-      : null
+    if (!absolutePath) {
+      return null
+    }
+    resolved = {
+      absolutePath,
+      line: null,
+      column: null,
+      ...(hasDirectorySeparator(route.pathText) ? { isDirectoryHint: true as const } : {})
+    }
+  } else {
+    resolved = resolvePathText(route.pathText, route.line, route.column, base)
   }
-  return resolvePathText(route.pathText, route.line, route.column, base)
+  if (resolved && context.runtimeEnvironmentId) {
+    resolved.absolutePath = mapRemoteWslDrivePath(resolved.absolutePath, context.worktreePath, {
+      target: { kind: 'environment', environmentId: context.runtimeEnvironmentId }
+    })
+  }
+  return resolved
 }

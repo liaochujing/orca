@@ -16,6 +16,7 @@ import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routi
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
+  mapTerminalLinkPath,
   terminalLinkWslDistro,
   terminalPathWslDistro,
   type TerminalFileContext
@@ -120,10 +121,11 @@ export function resolveFileLinkTarget(
   if (!resolved) {
     return null
   }
-  const absolutePath = mapTerminalFilePath(
+  const absolutePath = mapTerminalLinkPath(
     resolved.absolutePath,
     host.worktreePath,
-    terminalLinkWslDistro(host.wslDistro, host.runtimeEnvironmentId)
+    fileContext,
+    host.wslDistro
   )
   const isKnownWorktreeRoot = Boolean(
     resolveKnownWorktreeRootPathLink(absolutePath, useAppStore.getState(), fileContext)
@@ -141,7 +143,8 @@ export function resolveFileLinkTarget(
       absolutePath,
       connectionId: fileContext.connectionId,
       isRemoteRuntimePath,
-      runtimeEnvironmentId: host.runtimeEnvironmentId
+      runtimeEnvironmentId:
+        fileContext.target.kind === 'environment' ? fileContext.target.environmentId : null
     }),
     isKnownWorktreeRoot,
     ...(hostWorkspaceRootOnly ? { hostWorkspaceRootOnly: true as const } : {})
@@ -186,8 +189,7 @@ export async function fileLinkTargetExists(
     // Why: no owner means no host to ask; a local stat would answer for the wrong machine.
     throw new Error('The terminal workspace host could not be determined')
   }
-  // Windows drive paths (e.g. D:\Orca\...) printed inside a WSL terminal live on this Windows desktop.
-  if (isClientLocalWindowsDrivePath(target.absolutePath)) {
+  if (isClientLocalWindowsDrivePath(target.absolutePath, target.fileContext)) {
     const cached = readTerminalPathExistence(cache, target.cacheKey)
     if (cached !== undefined) {
       return cached
