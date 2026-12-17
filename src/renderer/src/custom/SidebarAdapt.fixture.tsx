@@ -14,7 +14,7 @@ import {
   seedWorkspaces,
   type WorkspaceSeed
 } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
-import { MERGED_PROJECT_INDENT_PULLBACK, MergedProjectActions } from './merged-project-rows'
+import { MERGED_PROJECT_INDENT_PULLBACK, MergedProjectScope } from './merged-project-rows'
 import { MiniRail } from './MiniRail'
 import { useAppStore } from '@/store/index'
 
@@ -162,7 +162,9 @@ function Card({
   active?: boolean
 }): React.JSX.Element {
   return (
-    <div className={merged ? 'group/merged relative' : 'relative'}>
+    <MergedProjectScope
+      merged={merged ? { header: merged, projectGroups: [], actions } : undefined}
+    >
       <WorktreeCard
         worktree={worktrees.get(id)!}
         repo={repoFor}
@@ -172,10 +174,7 @@ function Card({
         flushSurface
         nativeDragEnabled={false}
       />
-      {merged ? (
-        <MergedProjectActions merged={{ header: merged, projectGroups: [], actions }} />
-      ) : null}
-    </div>
+    </MergedProjectScope>
   )
 }
 
@@ -199,21 +198,11 @@ const groupHeader = (id: string, name: string, count: number): GroupHeaderRow =>
 })
 
 function seedScreens(): void {
-  const self = currentWindowKey()
-  window.localStorage.setItem(
-    'orca.custom.screen-presence.v1',
-    JSON.stringify({
-      [self]: { worktreeId: 'orca', hostId: null, display: 1, sx: 0, sy: 0, minimized: false },
-      'window:tab-2': {
-        worktreeId: 'tools',
-        hostId: null,
-        display: 2,
-        sx: 3440,
-        sy: 0,
-        minimized: false
-      }
-    })
-  )
+  const prefix = 'orca.custom.screen-presence.v2:'
+  const entry = (worktreeId: string, display: number, sx: number) =>
+    JSON.stringify({ worktreeId, hostId: null, display, sx, sy: 0, minimized: false })
+  window.localStorage.setItem(prefix + currentWindowKey(), entry('orca', 1, 0))
+  window.localStorage.setItem(`${prefix}window:tab-2`, entry('tools', 2, 3440))
 }
 
 export const list = defineFixture({

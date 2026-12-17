@@ -3,6 +3,7 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
+import { isMergedProjectHeader } from '@/custom/merged-project-rows'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
@@ -32,6 +33,9 @@ export function estimateRenderRowSize(
   _activeStickyHeaderIndex: number | null
 ): number {
   const row = rows[index]
+  if (isMergedProjectHeader(rows, index)) {
+    return 0
+  }
   if (row?.type === 'host-header') {
     return (
       HOST_HEADER_ROW_HEIGHT +

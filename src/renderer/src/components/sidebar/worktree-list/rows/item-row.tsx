@@ -10,7 +10,6 @@ import type { WindowOwnershipLookup } from '../../../../../../shared/window-owne
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
-import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
@@ -21,11 +20,8 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
-import {
-  MERGED_PROJECT_INDENT_PULLBACK,
-  MergedProjectActions,
-  type MergedProject
-} from '@/custom/merged-project-rows'
+import { MERGED_PROJECT_INDENT_PULLBACK, type MergedProject } from '@/custom/merged-project-rows'
+import { MergedWorktreeCard } from '@/custom/MergedWorktreeCard'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
@@ -125,7 +121,6 @@ export function renderWorktreeItemRow(
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
-        merged && 'group/merged',
         ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
           // Why: the fixed drag preview is the affordance; a translucent source row would bleed through sticky headers/footers.
           'pointer-events-none opacity-0'
@@ -143,7 +138,8 @@ export function renderWorktreeItemRow(
         paddingRight: right || undefined
       }}
     >
-      <WorktreeCard
+      <MergedWorktreeCard
+        merged={merged}
         worktree={itemRow.worktree}
         repo={itemRow.repo}
         isActive={isActiveWorktree}
@@ -186,7 +182,6 @@ export function renderWorktreeItemRow(
           itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
         }
       />
-      {merged ? <MergedProjectActions merged={merged} /> : null}
     </div>
   )
 }

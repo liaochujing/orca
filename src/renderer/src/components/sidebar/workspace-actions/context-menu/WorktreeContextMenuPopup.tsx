@@ -39,6 +39,7 @@ import {
 } from './use-worktree-context-menu-delete-shortcut'
 import { AgentRowAwareMenuContent } from './AgentRowMenuItems'
 import type { AgentRowMenuTarget } from './agent-row-menu-target'
+import { MergedProjectSubMenu } from '@/custom/merged-project-rows'
 
 export function WorktreeContextMenuPopup({
   model,
@@ -239,6 +240,7 @@ export function WorktreeContextMenuPopup({
               <WorktreeCopySubMenu model={model} />
               <WorktreeLineageSubMenu model={model} />
               <WorktreeProjectGroupSubMenu model={model} />
+              <MergedProjectSubMenu disabled={isDeleting} />
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
               ) : repo ? (

@@ -53,6 +53,7 @@ export function patchWorkspaceCardTemplate<T>(json: T): T {
   trailing.children.splice(
     statusIndex,
     0,
+    { el: 'MergedScanIndicator' },
     {
       el: 'AgentMarkStack',
       when: 'vars.titleAgents',

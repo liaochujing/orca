@@ -145,12 +145,7 @@ export function renderWorktreeVirtualRow(
 
   if (row.type === 'header') {
     const merged =
-      mergedProjectHeaderAt(
-        ctx.renderRows,
-        vItem.index,
-        ctx.groupBy,
-        ctx.mergeSingleProjects === true
-      ) !== null
+      mergedProjectHeaderAt(ctx.renderRows, vItem.index, ctx.mergeSingleProjects === true) !== null
     const header = renderWorktreeSectionHeaderRow(
       {
         ctx: ctx.header,
@@ -300,12 +295,7 @@ export function renderWorktreeVirtualRow(
 }
 
 function mergedItemProject(ctx: WorktreeVirtualRowContext, index: number) {
-  const header = mergedProjectForItemAt(
-    ctx.renderRows,
-    index,
-    ctx.groupBy,
-    ctx.mergeSingleProjects === true
-  )
+  const header = mergedProjectForItemAt(ctx.renderRows, index, ctx.mergeSingleProjects === true)
   return header
     ? { header, projectGroups: ctx.header.projectGroups, actions: ctx.header.projectActions }
     : undefined
