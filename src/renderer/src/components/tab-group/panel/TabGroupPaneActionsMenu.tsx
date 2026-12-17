@@ -19,6 +19,7 @@ import { isGroupFocusedInStore } from './is-group-focused-in-store'
 import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
 import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
 import { SplitPaneColorMenuSection } from './SplitPaneColorPicker'
+import { TerminalBorderStyleMenuSection } from '@/custom/TerminalBorderStyleMenuSection'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
@@ -73,10 +74,12 @@ function PaneActionsMenuBody({
         </DropdownMenuItem>
       )}
       {hasSplitGroups ? (
-        <>
-          <SplitPaneColorMenuSection groupId={groupId} activeColorId={splitAccentColorId} />
-          {hasQuickCommands || hasWindowItems || onCloseGroup ? <DropdownMenuSeparator /> : null}
-        </>
+        <SplitPaneColorMenuSection groupId={groupId} activeColorId={splitAccentColorId} />
+      ) : null}
+      {isWindowsDesktopClient() ? <TerminalBorderStyleMenuSection /> : null}
+      {(hasSplitGroups || isWindowsDesktopClient()) &&
+      (hasQuickCommands || hasWindowItems || onCloseGroup) ? (
+        <DropdownMenuSeparator />
       ) : null}
       {quickCommandsMenu}
       {windowModel && hasWindowItems ? (

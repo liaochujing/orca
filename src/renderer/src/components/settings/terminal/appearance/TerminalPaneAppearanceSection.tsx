@@ -1,11 +1,146 @@
 import { DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY } from '../../../../../../shared/terminal/appearance/terminal-pane-opacity'
-import { NumberField } from '../../form-controls/SettingsFormControls'
+import {
+  NumberField,
+  SettingsRow,
+  SettingsSegmentedControl
+} from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber, resolvePaneStyleOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { useTerminalBorderCopy } from '@/custom/terminal-border-copy'
+import {
+  parseTerminalBorderStyle,
+  setTerminalBorderEffect,
+  setTerminalBorderMode,
+  useTerminalBorderStyle,
+  type TerminalBorderDualEffect,
+  type TerminalBorderMode,
+  type TerminalBorderSingleEffect
+} from '@/custom/terminal-border-style'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+
+const BORDER_STYLE_KEYWORDS = [
+  'border',
+  'glow',
+  'stream',
+  'working',
+  'single',
+  'dual',
+  'hybrid',
+  'aurora',
+  'titanium',
+  'prism',
+  'pane',
+  '边框',
+  '流光',
+  '运行',
+  '单流转',
+  '双流转',
+  '混合',
+  '极光玻影',
+  '钛金棱镜',
+  '双钛金',
+  '双极光'
+]
+
+function WindowsBorderStyleSettingRow(): React.JSX.Element {
+  const word = useTerminalBorderCopy()
+  const style = useTerminalBorderStyle()
+  const { mode, effect } = parseTerminalBorderStyle(style)
+  const modeDescKey =
+    mode === 'dual'
+      ? 'borderModeDualDesc'
+      : mode === 'single'
+        ? 'borderModeSingleDesc'
+        : 'borderModeOffDesc'
+  const singleDescKey = effect === 'aurora' ? 'borderStyleAuroraDesc' : 'borderStyleTitaniumDesc'
+  const dualDescKey =
+    effect === 'aurora'
+      ? 'borderStyleDualAuroraDesc'
+      : effect === 'hybrid'
+        ? 'borderStyleDualHybridDesc'
+        : 'borderStyleDualTitaniumDesc'
+
+  return (
+    <>
+      <SearchableSetting
+        title={word('borderStyle')}
+        description={word('borderStyleDesc')}
+        keywords={BORDER_STYLE_KEYWORDS}
+      >
+        <SettingsRow
+          label={word('borderStyle')}
+          description={word(modeDescKey)}
+          control={
+            <SettingsSegmentedControl<TerminalBorderMode>
+              wrap
+              ariaLabel={word('borderStyle')}
+              value={mode}
+              onChange={(next) => setTerminalBorderMode(next)}
+              options={[
+                { value: 'off', label: word('borderModeOff') },
+                { value: 'single', label: word('borderModeSingle') },
+                { value: 'dual', label: word('borderModeDual') }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
+      {mode === 'single' ? (
+        <SearchableSetting
+          title={word('borderSingleEffect')}
+          description={word(singleDescKey)}
+          keywords={BORDER_STYLE_KEYWORDS}
+        >
+          <SettingsRow
+            label={word('borderSingleEffect')}
+            description={word(singleDescKey)}
+            control={
+              <SettingsSegmentedControl<TerminalBorderSingleEffect>
+                wrap
+                ariaLabel={word('borderSingleEffect')}
+                value={effect === 'aurora' ? 'aurora' : 'titanium'}
+                onChange={(next) => setTerminalBorderEffect(next)}
+                options={[
+                  { value: 'titanium', label: word('borderStyleTitanium') },
+                  { value: 'aurora', label: word('borderStyleAurora') }
+                ]}
+              />
+            }
+          />
+        </SearchableSetting>
+      ) : null}
+      {mode === 'dual' ? (
+        <SearchableSetting
+          title={word('borderDualEffect')}
+          description={word(dualDescKey)}
+          keywords={BORDER_STYLE_KEYWORDS}
+        >
+          <SettingsRow
+            label={word('borderDualEffect')}
+            description={word(dualDescKey)}
+            control={
+              <SettingsSegmentedControl<TerminalBorderDualEffect>
+                wrap
+                ariaLabel={word('borderDualEffect')}
+                value={effect}
+                onChange={(next) => setTerminalBorderEffect(next)}
+                options={[
+                  { value: 'titanium', label: word('borderStyleDualTitanium') },
+                  { value: 'aurora', label: word('borderStyleDualAurora') },
+                  { value: 'hybrid', label: word('borderStyleDualHybrid') }
+                ]}
+              />
+            }
+          />
+        </SearchableSetting>
+      ) : null}
+    </>
+  )
+}
 
 type TerminalPaneAppearanceSectionProps = {
   settings: GlobalSettings
@@ -100,6 +235,7 @@ export function TerminalPaneAppearanceSection({
           }
         />
       </SearchableSetting>
+      {isWindowsDesktopClient() ? <WindowsBorderStyleSettingRow /> : null}
     </SettingsGroupSubsection>
   )
 }

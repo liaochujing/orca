@@ -284,9 +284,16 @@
 }
 
 /* Keep the indicator above the retained terminal (z-10) without taking its input or resizing it. */
+@property --win-sweep-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
 .win-pane-sweep {
   display: none;
 }
+
 [data-win-pane-activity='working'] > .win-pane-sweep,
 [data-win-pane-activity='waiting']::after,
 [data-win-pane-activity='done']::after {
@@ -297,118 +304,728 @@
   z-index: 11;
   color: var(--split-pane-accent, var(--color-theme-accent));
 }
+
 [data-win-pane-activity='waiting']::after,
 [data-win-pane-activity='done']::after {
   content: '';
   border: 2px solid currentColor;
   box-shadow: inset 0 0 10px color-mix(in srgb, currentColor 36%, transparent);
 }
-[data-win-pane-activity='working'] > .win-pane-sweep {
+
+:root:not([data-win-border-style='off']) [data-win-pane-activity='working'] > .win-pane-sweep {
   display: block;
-  container-type: size;
-  overflow: clip;
-  --orbit-time: 6s;
+  overflow: visible;
+  --orbit-time: 4.8s;
+  --win-sweep-accent: var(--split-pane-accent, var(--color-theme-accent));
+  --c2-prism: oklch(
+    from var(--win-sweep-accent) calc(min(0.8, l + 0.07)) calc(max(0.15, c)) calc(h - 28)
+  );
+  --c2-deep: color-mix(in srgb, var(--win-sweep-accent) 74%, #050811);
+  --c2-plat: color-mix(in srgb, var(--win-sweep-accent) 32%, #ffffff);
+  --c2-peak: color-mix(in srgb, var(--win-sweep-accent) 18%, #ffffff);
+}
+
+:root.dark:not([data-win-border-style='off']) [data-win-pane-activity='working'] > .win-pane-sweep {
+  --c2-prism: oklch(
+    from var(--win-sweep-accent) calc(min(0.88, l + 0.06)) calc(max(0.15, c)) calc(h - 28)
+  );
+  --c2-deep: color-mix(in srgb, var(--win-sweep-accent) 76%, #02040a);
+  --c2-plat: color-mix(in srgb, var(--win-sweep-accent) 14%, #ffffff);
+  --c2-peak: #ffffff;
 }
 
 /* Reserve the outside half of the sweep while idle too, so activity never resizes the PTY. */
 :root[data-win-desk] [data-split-group] {
   margin: 2px;
 }
-:root[data-win-desk] [data-split-group][data-win-pane-activity='working'] {
+:root[data-win-desk]:not([data-win-border-style='off'])
+  [data-split-group][data-win-pane-activity='working'] {
   overflow: clip;
   overflow-clip-margin: 4px;
 }
 :root[data-win-desk] [data-split-group] > [data-tab-group-strip-id] {
   border-radius: calc(var(--split-card-radius) - 1.5px) calc(var(--split-card-radius) - 1.5px) 0 0;
 }
+
+/* Flush border-box alignment on split cards using measured snapped borderTopWidth. */
 :root[data-win-desk] [data-split-group] > .win-pane-sweep {
-  inset: calc(-2px - var(--win-frame-stroke, 1px));
-  border-radius: calc(var(--split-card-radius) + 2px);
+  inset: calc(-1 * var(--win-frame-stroke, 1.5px));
+  border-radius: var(--split-card-radius);
 }
 
+/* Quiet the resting split border during active motion so rotating stream(s) have clear contrast. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-effects], [data-win-border-style='off'])
+    [data-split-group][data-win-pane-activity='working'] {
+    border-color: color-mix(
+      in oklch,
+      var(--split-pane-accent) 25%,
+      var(--split-card-border-neutral)
+    );
+  }
+  :root:is([data-win-border-style='aurora'], [data-win-border-style='dual-aurora']):not(
+      [data-reduce-effects]
+    )
+    [data-split-group][data-win-pane-activity='working'] {
+    border-color: color-mix(
+      in oklch,
+      var(--split-pane-accent) 20%,
+      var(--split-card-border-neutral)
+    );
+  }
+}
+
+/* Single-pane frame has no outer split border of its own: draw a subtle resting hairline track. */
 [data-single-group-frame] > .win-pane-sweep::before {
   content: '';
   position: absolute;
-  inset: 2px;
-  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
-  border-radius: calc(var(--split-card-radius) - 3.5px);
+  inset: 0;
+  border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: inherit;
 }
 
-/* The two bevels share a centerline. Opposite edges run half a lap apart. */
 .win-pane-sweep > span {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: min(40cqw + 40cqh, 600px);
-  height: calc(4px + var(--win-frame-stroke, 1px));
-  transform-origin: top left;
-  transform: translateX(-100%);
-  clip-path: polygon(
-    0 40%,
-    26% 32%,
-    58% 12%,
-    76% 1%,
-    84% 0%,
-    90% 5%,
-    96% 25%,
-    100% 45%,
-    100% 55%,
-    96% 75%,
-    90% 95%,
-    84% 100%,
-    76% 99%,
-    58% 88%,
-    26% 68%,
-    0 60%
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* 1. 'titanium' (Default / Single C2 · Anodized Prism Bezel, peak at 0deg/360deg). */
+:where(:root:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-halo {
+  inset: -1.15px;
+  padding: 2.7px;
+  border-radius: calc(var(--split-card-radius) + 1.15px);
+  filter: blur(1.35px);
+  opacity: 0.46;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-prism) 0deg,
+    transparent 8.6deg 329.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 32%, transparent) 345.6deg,
+    var(--win-sweep-accent) 355.6deg,
+    var(--c2-prism) 360deg
   );
-  --rim: color-mix(in srgb, currentColor 58%, black);
-  --glint: color-mix(in srgb, currentColor 38%, white);
-  background:
-    radial-gradient(ellipse 11% 43% at 82% 43%, white, transparent 95%),
-    linear-gradient(
-      119deg,
-      transparent 44%,
-      rgb(255 255 255 / 25%) 56%,
-      transparent 58% 68%,
-      rgb(255 255 255 / 40%) 75%,
-      transparent 77% 83%,
-      rgb(255 255 255 / 25%) 85%,
-      transparent 90%
-    ),
-    linear-gradient(
-      var(--rim) 3%,
-      currentColor 17%,
-      var(--glint) 30%,
-      currentColor 49%,
-      var(--rim) 75%,
-      currentColor 94%
-    );
-  mask-image: linear-gradient(90deg, transparent, black 65% 88%, transparent);
 }
-.win-pane-sweep > span:first-child {
-  transform: translateX(calc(50cqw - 50%));
+:root.dark
+  :where(:root:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-halo,
+:root.dark:where(:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-halo {
+  opacity: 0.58;
 }
-.win-pane-sweep > span:nth-child(2) {
-  left: 100%;
-  rotate: 90deg;
-  --edge-start: 100cqw;
+
+:where(:root:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-ring {
+  inset: -0.3px;
+  padding: 2.05px;
+  border-radius: calc(var(--split-card-radius) + 0.3px);
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    var(--c2-plat) 1.2deg,
+    var(--c2-deep) 4.1deg,
+    color-mix(in srgb, var(--win-sweep-accent) 48%, transparent) 7.6deg,
+    transparent 11.6deg 273.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 12%, transparent) 289.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 38%, transparent) 307.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 74%, transparent) 323.6deg,
+    var(--win-sweep-accent) 336.6deg,
+    var(--c2-prism) 347.6deg,
+    var(--c2-deep) 354.1deg,
+    var(--win-sweep-accent) 356.6deg,
+    var(--c2-plat) 358.6deg,
+    var(--c2-peak) 360deg
+  );
 }
-.win-pane-sweep > span:nth-child(3) {
-  top: 100%;
-  left: 100%;
-  rotate: 180deg;
+
+:where(:root:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-subsurface {
+  display: block;
+  inset: var(--win-frame-stroke, 1.5px);
+  padding: 3.2px;
+  border-radius: calc(var(--split-card-radius) - var(--win-frame-stroke, 1.5px));
+  filter: blur(1.1px);
+  opacity: 0.15;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    transparent 6.6deg 325.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 36%, transparent) 345.6deg,
+    var(--c2-prism) 356.6deg,
+    var(--c2-peak) 360deg
+  );
 }
-.win-pane-sweep > span:nth-child(4) {
-  top: 100%;
-  rotate: 270deg;
-  --edge-start: 100cqw;
+:root.dark
+  :where(:root:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-subsurface,
+:root.dark:where(:not([data-win-border-style]), [data-win-border-style='titanium'])
+  .win-pane-sweep-subsurface {
+  opacity: 0.25;
 }
+
+/* 2. 'aurora' (Single H2 · Aurora Glass, peak at 0deg/360deg + subtle 180deg echo). */
+[data-win-border-style='aurora'] .win-pane-sweep-subsurface {
+  display: none;
+}
+
+[data-win-border-style='aurora'] .win-pane-sweep-halo {
+  inset: -1.35px;
+  padding: 2.95px;
+  border-radius: calc(var(--split-card-radius) + 1.35px);
+  filter: blur(1.35px);
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      0deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.6, l, 0.68) min(0.25, calc(c * 1.24)) calc(h + 20) /
+          0.24
+      )
+      13deg,
+    transparent 25deg,
+    transparent 147deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.58, l, 0.68) min(0.2, calc(c * 1.15)) calc(h - 18) /
+          0.16
+      )
+      180deg,
+    transparent 212deg,
+    transparent 275deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.66) min(0.25, calc(c * 1.25)) calc(h - 24) /
+          0.16
+      )
+      297deg,
+    oklch(from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.29, calc(c * 1.38)) h / 0.44)
+      335deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      360deg
+  );
+}
+:root.dark [data-win-border-style='aurora'] .win-pane-sweep-halo,
+:root.dark[data-win-border-style='aurora'] .win-pane-sweep-halo {
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 0deg,
+    oklch(from var(--win-sweep-accent) 0.78 0.2 calc(h + 20) / 0.28) 13deg,
+    transparent 25deg,
+    transparent 147deg,
+    oklch(from var(--win-sweep-accent) 0.76 0.18 calc(h - 18) / 0.22) 180deg,
+    transparent 212deg,
+    transparent 275deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.7, l, 0.8) min(0.22, calc(c * 1.15)) calc(h - 24) /
+          0.22
+      )
+      297deg,
+    oklch(from var(--win-sweep-accent) clamp(0.74, l, 0.84) min(0.25, calc(c * 1.22)) h / 0.58)
+      335deg,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 360deg
+  );
+}
+
+[data-win-border-style='aurora'] .win-pane-sweep-ring {
+  inset: 0;
+  padding: max(1.5px, var(--win-frame-stroke, 1.5px));
+  border-radius: var(--split-card-radius);
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 0deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.92
+      )
+      8deg,
+    oklch(from var(--win-sweep-accent) 0.66 0.21 calc(h + 22) / 0.3) 17deg,
+    transparent 25deg,
+    transparent 146deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.58, l, 0.68) min(0.22, calc(c * 1.18)) calc(h - 18) /
+          0.28
+      )
+      180deg,
+    transparent 212deg,
+    transparent 275deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.19 calc(h - 24) / 0.26) 295deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.55, l, 0.64) min(0.29, calc(c * 1.38)) calc(h - 8) /
+          0.74
+      )
+      329deg,
+    oklch(from var(--win-sweep-accent) clamp(0.53, l, 0.61) min(0.3, calc(c * 1.44)) h / 0.98)
+      349deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 360deg
+  );
+}
+:root.dark [data-win-border-style='aurora'] .win-pane-sweep-ring,
+:root.dark[data-win-border-style='aurora'] .win-pane-sweep-ring {
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 0deg,
+    oklch(from var(--win-sweep-accent) 0.84 0.18 calc(h + 14) / 0.92) 8deg,
+    oklch(from var(--win-sweep-accent) 0.76 0.18 calc(h + 22) / 0.32) 17deg,
+    transparent 25deg,
+    transparent 146deg,
+    oklch(from var(--win-sweep-accent) 0.78 0.18 calc(h - 18) / 0.32) 180deg,
+    transparent 212deg,
+    transparent 275deg,
+    oklch(from var(--win-sweep-accent) 0.74 0.18 calc(h - 24) / 0.26) 295deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.72, l, 0.82) min(0.24, calc(c * 1.18)) calc(h - 8) /
+          0.78
+      )
+      329deg,
+    var(--win-sweep-accent) 349deg,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 360deg
+  );
+}
+
+/* 3. 'dual-titanium' (Symmetric C2 @ 0deg + C2 @ 180deg, 88.4deg transparent gaps). */
+[data-win-border-style='dual-titanium'] .win-pane-sweep-halo {
+  inset: -1.15px;
+  padding: 2.7px;
+  border-radius: calc(var(--split-card-radius) + 1.15px);
+  filter: blur(1.35px);
+  opacity: 0.46;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-prism) 0deg,
+    transparent 8.6deg 150deg,
+    color-mix(in srgb, var(--win-sweep-accent) 32%, transparent) 165.6deg,
+    var(--win-sweep-accent) 175.6deg,
+    var(--c2-prism) 180deg,
+    transparent 188.6deg 330deg,
+    color-mix(in srgb, var(--win-sweep-accent) 32%, transparent) 345.6deg,
+    var(--win-sweep-accent) 355.6deg,
+    var(--c2-prism) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-titanium'] .win-pane-sweep-halo,
+:root.dark[data-win-border-style='dual-titanium'] .win-pane-sweep-halo {
+  opacity: 0.58;
+}
+
+[data-win-border-style='dual-titanium'] .win-pane-sweep-ring {
+  inset: -0.3px;
+  padding: 2.05px;
+  border-radius: calc(var(--split-card-radius) + 0.3px);
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    var(--c2-plat) 1.2deg,
+    var(--c2-deep) 4.1deg,
+    color-mix(in srgb, var(--win-sweep-accent) 48%, transparent) 7.6deg,
+    transparent 11.6deg 100deg,
+    color-mix(in srgb, var(--win-sweep-accent) 12%, transparent) 115deg,
+    color-mix(in srgb, var(--win-sweep-accent) 38%, transparent) 131deg,
+    color-mix(in srgb, var(--win-sweep-accent) 74%, transparent) 146deg,
+    var(--win-sweep-accent) 158deg,
+    var(--c2-prism) 168.4deg,
+    var(--c2-deep) 174.1deg,
+    var(--win-sweep-accent) 176.6deg,
+    var(--c2-plat) 178.6deg,
+    var(--c2-peak) 180deg,
+    var(--c2-plat) 181.2deg,
+    var(--c2-deep) 184.1deg,
+    color-mix(in srgb, var(--win-sweep-accent) 48%, transparent) 187.6deg,
+    transparent 191.6deg 280deg,
+    color-mix(in srgb, var(--win-sweep-accent) 12%, transparent) 295deg,
+    color-mix(in srgb, var(--win-sweep-accent) 38%, transparent) 311deg,
+    color-mix(in srgb, var(--win-sweep-accent) 74%, transparent) 326deg,
+    var(--win-sweep-accent) 338deg,
+    var(--c2-prism) 348.4deg,
+    var(--c2-deep) 354.1deg,
+    var(--win-sweep-accent) 356.6deg,
+    var(--c2-plat) 358.6deg,
+    var(--c2-peak) 360deg
+  );
+}
+
+[data-win-border-style='dual-titanium'] .win-pane-sweep-subsurface {
+  display: block;
+  inset: var(--win-frame-stroke, 1.5px);
+  padding: 3.2px;
+  border-radius: calc(var(--split-card-radius) - var(--win-frame-stroke, 1.5px));
+  filter: blur(1.1px);
+  opacity: 0.15;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    transparent 6.6deg 146deg,
+    color-mix(in srgb, var(--win-sweep-accent) 36%, transparent) 165.6deg,
+    var(--c2-prism) 176.6deg,
+    var(--c2-peak) 180deg,
+    transparent 186.6deg 326deg,
+    color-mix(in srgb, var(--win-sweep-accent) 36%, transparent) 345.6deg,
+    var(--c2-prism) 356.6deg,
+    var(--c2-peak) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-titanium'] .win-pane-sweep-subsurface,
+:root.dark[data-win-border-style='dual-titanium'] .win-pane-sweep-subsurface {
+  opacity: 0.25;
+}
+
+/* 4. 'dual-aurora' (Symmetric full-strength H2 @ 0deg + H2 @ 180deg, 82deg transparent gaps). */
+[data-win-border-style='dual-aurora'] .win-pane-sweep-subsurface {
+  display: none;
+}
+
+[data-win-border-style='dual-aurora'] .win-pane-sweep-halo {
+  inset: -1.35px;
+  padding: 2.95px;
+  border-radius: calc(var(--split-card-radius) + 1.35px);
+  filter: blur(1.35px);
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      0deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.6, l, 0.68) min(0.25, calc(c * 1.24)) calc(h + 20) /
+          0.24
+      )
+      11.5deg,
+    transparent 22deg,
+    transparent 104deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.66) min(0.25, calc(c * 1.25)) calc(h - 24) /
+          0.16
+      )
+      124deg,
+    oklch(from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.29, calc(c * 1.38)) h / 0.44)
+      157deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      180deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.6, l, 0.68) min(0.25, calc(c * 1.24)) calc(h + 20) /
+          0.24
+      )
+      191.5deg,
+    transparent 202deg,
+    transparent 284deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.66) min(0.25, calc(c * 1.25)) calc(h - 24) /
+          0.16
+      )
+      304deg,
+    oklch(from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.29, calc(c * 1.38)) h / 0.44)
+      337deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      360deg
+  );
+}
+:root.dark [data-win-border-style='dual-aurora'] .win-pane-sweep-halo,
+:root.dark[data-win-border-style='dual-aurora'] .win-pane-sweep-halo {
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 0deg,
+    oklch(from var(--win-sweep-accent) 0.78 0.2 calc(h + 20) / 0.28) 11.5deg,
+    transparent 22deg,
+    transparent 104deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.7, l, 0.8) min(0.22, calc(c * 1.15)) calc(h - 24) /
+          0.22
+      )
+      124deg,
+    oklch(from var(--win-sweep-accent) clamp(0.74, l, 0.84) min(0.25, calc(c * 1.22)) h / 0.58)
+      157deg,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 180deg,
+    oklch(from var(--win-sweep-accent) 0.78 0.2 calc(h + 20) / 0.28) 191.5deg,
+    transparent 202deg,
+    transparent 284deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.7, l, 0.8) min(0.22, calc(c * 1.15)) calc(h - 24) /
+          0.22
+      )
+      304deg,
+    oklch(from var(--win-sweep-accent) clamp(0.74, l, 0.84) min(0.25, calc(c * 1.22)) h / 0.58)
+      337deg,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 360deg
+  );
+}
+
+[data-win-border-style='dual-aurora'] .win-pane-sweep-ring {
+  inset: 0;
+  padding: max(1.5px, var(--win-frame-stroke, 1.5px));
+  border-radius: var(--split-card-radius);
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 0deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.92
+      )
+      7.5deg,
+    oklch(from var(--win-sweep-accent) 0.66 0.21 calc(h + 22) / 0.3) 15deg,
+    transparent 22deg,
+    transparent 104deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.19 calc(h - 24) / 0.26) 122deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.55, l, 0.64) min(0.29, calc(c * 1.38)) calc(h - 8) /
+          0.74
+      )
+      152deg,
+    oklch(from var(--win-sweep-accent) clamp(0.53, l, 0.61) min(0.3, calc(c * 1.44)) h / 0.98)
+      170deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 180deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.92
+      )
+      187.5deg,
+    oklch(from var(--win-sweep-accent) 0.66 0.21 calc(h + 22) / 0.3) 195deg,
+    transparent 202deg,
+    transparent 284deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.19 calc(h - 24) / 0.26) 302deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.55, l, 0.64) min(0.29, calc(c * 1.38)) calc(h - 8) /
+          0.74
+      )
+      332deg,
+    oklch(from var(--win-sweep-accent) clamp(0.53, l, 0.61) min(0.3, calc(c * 1.44)) h / 0.98)
+      350deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-aurora'] .win-pane-sweep-ring,
+:root.dark[data-win-border-style='dual-aurora'] .win-pane-sweep-ring {
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50% in oklch,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 0deg,
+    oklch(from var(--win-sweep-accent) 0.84 0.18 calc(h + 14) / 0.92) 7.5deg,
+    oklch(from var(--win-sweep-accent) 0.76 0.18 calc(h + 22) / 0.32) 15deg,
+    transparent 22deg,
+    transparent 104deg,
+    oklch(from var(--win-sweep-accent) 0.74 0.18 calc(h - 24) / 0.26) 122deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.72, l, 0.82) min(0.24, calc(c * 1.18)) calc(h - 8) /
+          0.78
+      )
+      152deg,
+    var(--win-sweep-accent) 170deg,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 180deg,
+    oklch(from var(--win-sweep-accent) 0.84 0.18 calc(h + 14) / 0.92) 187.5deg,
+    oklch(from var(--win-sweep-accent) 0.76 0.18 calc(h + 22) / 0.32) 195deg,
+    transparent 202deg,
+    transparent 284deg,
+    oklch(from var(--win-sweep-accent) 0.74 0.18 calc(h - 24) / 0.26) 302deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.72, l, 0.82) min(0.24, calc(c * 1.18)) calc(h - 8) /
+          0.78
+      )
+      332deg,
+    var(--win-sweep-accent) 350deg,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 360deg
+  );
+}
+
+/* 5. 'dual-hybrid' (Symmetric C2 @ 0deg with subsurface rim + H2 @ 180deg, 92.4deg/78deg gaps). */
+[data-win-border-style='dual-hybrid'] .win-pane-sweep-halo {
+  inset: -1.25px;
+  padding: 2.85px;
+  border-radius: calc(var(--split-card-radius) + 1.25px);
+  filter: blur(1.35px);
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    color-mix(in srgb, var(--c2-prism) 46%, transparent) 0deg,
+    transparent 8.6deg 104deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.66) min(0.25, calc(c * 1.25)) calc(h - 24) /
+          0.16
+      )
+      124deg,
+    oklch(from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.29, calc(c * 1.38)) h / 0.44)
+      157deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.56, l, 0.65) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.58
+      )
+      180deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.6, l, 0.68) min(0.25, calc(c * 1.24)) calc(h + 20) /
+          0.24
+      )
+      191.5deg,
+    transparent 202deg 330deg,
+    color-mix(in srgb, var(--win-sweep-accent) 15%, transparent) 345.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 46%, transparent) 355.6deg,
+    color-mix(in srgb, var(--c2-prism) 46%, transparent) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-hybrid'] .win-pane-sweep-halo,
+:root.dark[data-win-border-style='dual-hybrid'] .win-pane-sweep-halo {
+  opacity: 1;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    color-mix(in srgb, var(--c2-prism) 58%, transparent) 0deg,
+    transparent 8.6deg 104deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.7, l, 0.8) min(0.22, calc(c * 1.15)) calc(h - 24) /
+          0.22
+      )
+      124deg,
+    oklch(from var(--win-sweep-accent) clamp(0.74, l, 0.84) min(0.25, calc(c * 1.22)) h / 0.58)
+      157deg,
+    oklch(from var(--win-sweep-accent) 0.85 0.2 calc(h + 14) / 0.72) 180deg,
+    oklch(from var(--win-sweep-accent) 0.78 0.2 calc(h + 20) / 0.28) 191.5deg,
+    transparent 202deg 330deg,
+    color-mix(in srgb, var(--win-sweep-accent) 19%, transparent) 345.6deg,
+    color-mix(in srgb, var(--win-sweep-accent) 58%, transparent) 355.6deg,
+    color-mix(in srgb, var(--c2-prism) 58%, transparent) 360deg
+  );
+}
+
+[data-win-border-style='dual-hybrid'] .win-pane-sweep-ring {
+  inset: -0.2px;
+  padding: 1.95px;
+  border-radius: calc(var(--split-card-radius) + 0.2px);
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    var(--c2-plat) 1.2deg,
+    var(--c2-deep) 4.1deg,
+    color-mix(in srgb, var(--win-sweep-accent) 48%, transparent) 7.6deg,
+    transparent 11.6deg 104deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.19 calc(h - 24) / 0.26) 122deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.6, l, 0.66) min(0.25, calc(c * 1.28)) calc(h - 16) /
+          0.5
+      )
+      137deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.55, l, 0.64) min(0.29, calc(c * 1.38)) calc(h - 8) /
+          0.76
+      )
+      152deg,
+    oklch(from var(--win-sweep-accent) clamp(0.53, l, 0.61) min(0.3, calc(c * 1.44)) h / 0.98)
+      170deg,
+    oklch(from var(--win-sweep-accent) 0.68 0.24 calc(h + 15) / 1) 180deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.54, l, 0.63) min(0.3, calc(c * 1.4)) calc(h + 14) /
+          0.92
+      )
+      187.5deg,
+    oklch(from var(--win-sweep-accent) 0.66 0.21 calc(h + 22) / 0.3) 195deg,
+    transparent 202deg 280deg,
+    color-mix(in srgb, var(--win-sweep-accent) 12%, transparent) 295deg,
+    color-mix(in srgb, var(--win-sweep-accent) 38%, transparent) 311deg,
+    color-mix(in srgb, var(--win-sweep-accent) 74%, transparent) 326deg,
+    var(--win-sweep-accent) 338deg,
+    var(--c2-prism) 348.4deg,
+    var(--c2-deep) 354.1deg,
+    var(--win-sweep-accent) 356.6deg,
+    var(--c2-plat) 358.6deg,
+    var(--c2-peak) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-hybrid'] .win-pane-sweep-ring,
+:root.dark[data-win-border-style='dual-hybrid'] .win-pane-sweep-ring {
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    var(--c2-plat) 1.2deg,
+    var(--c2-deep) 4.1deg,
+    color-mix(in srgb, var(--win-sweep-accent) 48%, transparent) 7.6deg,
+    transparent 11.6deg 104deg,
+    oklch(from var(--win-sweep-accent) 0.74 0.18 calc(h - 24) / 0.26) 122deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.73, l, 0.81) min(0.22, calc(c * 1.16)) calc(h - 16) /
+          0.52
+      )
+      137deg,
+    oklch(
+        from var(--win-sweep-accent) clamp(0.72, l, 0.82) min(0.24, calc(c * 1.18)) calc(h - 8) /
+          0.78
+      )
+      152deg,
+    var(--win-sweep-accent) 170deg,
+    color-mix(in oklch, var(--win-sweep-accent) 18%, white) 180deg,
+    oklch(from var(--win-sweep-accent) 0.84 0.18 calc(h + 14) / 0.92) 187.5deg,
+    oklch(from var(--win-sweep-accent) 0.76 0.18 calc(h + 22) / 0.32) 195deg,
+    transparent 202deg 280deg,
+    color-mix(in srgb, var(--win-sweep-accent) 12%, transparent) 295deg,
+    color-mix(in srgb, var(--win-sweep-accent) 38%, transparent) 311deg,
+    color-mix(in srgb, var(--win-sweep-accent) 74%, transparent) 326deg,
+    var(--win-sweep-accent) 338deg,
+    var(--c2-prism) 348.4deg,
+    var(--c2-deep) 354.1deg,
+    var(--win-sweep-accent) 356.6deg,
+    var(--c2-plat) 358.6deg,
+    var(--c2-peak) 360deg
+  );
+}
+
+/* Subsurface refraction strictly under the 0deg C2 half; 180deg H2 half stays pure aurora. */
+[data-win-border-style='dual-hybrid'] .win-pane-sweep-subsurface {
+  display: block;
+  inset: var(--win-frame-stroke, 1.5px);
+  padding: 3.2px;
+  border-radius: calc(var(--split-card-radius) - var(--win-frame-stroke, 1.5px));
+  filter: blur(1.1px);
+  opacity: 0.15;
+  background: conic-gradient(
+    from var(--win-sweep-angle) at 50% 50%,
+    var(--c2-peak) 0deg,
+    transparent 6.6deg 326deg,
+    color-mix(in srgb, var(--win-sweep-accent) 36%, transparent) 345.6deg,
+    var(--c2-prism) 356.6deg,
+    var(--c2-peak) 360deg
+  );
+}
+:root.dark [data-win-border-style='dual-hybrid'] .win-pane-sweep-subsurface,
+:root.dark[data-win-border-style='dual-hybrid'] .win-pane-sweep-subsurface {
+  opacity: 0.25;
+}
+
+/* Shared unclipped geometry for [data-single-group-frame] (overflow: hidden) across all 5 modes. */
+[data-single-group-frame] > .win-pane-sweep > .win-pane-sweep-halo {
+  inset: 0;
+  padding: 3.15px;
+  border-radius: inherit;
+}
+[data-single-group-frame] > .win-pane-sweep > .win-pane-sweep-ring {
+  inset: 0;
+  padding: 1.85px;
+  border-radius: inherit;
+}
+[data-single-group-frame] > .win-pane-sweep > .win-pane-sweep-subsurface {
+  inset: 1.5px;
+  border-radius: calc(var(--split-card-radius) - 3px);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-effects]) .win-pane-sweep > span {
-    animation: win-pane-orbit var(--orbit-time) linear infinite;
-  }
-  :root:not([data-reduce-effects]) .win-pane-sweep > span:nth-child(n + 3) {
-    animation-delay: calc(var(--orbit-time) / -2);
+  :root:not([data-reduce-effects], [data-win-border-style='off'])
+    [data-win-pane-activity='working']
+    > .win-pane-sweep {
+    animation: win-pane-orbit var(--orbit-time) var(--win-sweep-easing, linear) infinite;
   }
   :root:not([data-reduce-effects]) [data-win-pane-activity='waiting']::after {
     animation: win-pane-wait 1.9s ease-in-out infinite;
@@ -417,12 +1034,49 @@
     animation: win-pane-finish 900ms ease-out both;
   }
 }
+
+/* Static high-clarity working frame when reduced motion or reduce-effects is enabled. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-win-border-style='off'])
+    [data-win-pane-activity='working']
+    > .win-pane-sweep
+    > span {
+    display: none;
+  }
+  :root:not([data-win-border-style='off']) [data-win-pane-activity='working'] > .win-pane-sweep {
+    border: 1.5px solid var(--win-sweep-accent);
+    box-shadow: inset 0 0 6px color-mix(in srgb, var(--win-sweep-accent) 24%, transparent);
+  }
+}
+:root[data-reduce-effects]:not([data-win-border-style='off'])
+  [data-win-pane-activity='working']
+  > .win-pane-sweep
+  > span {
+  display: none;
+}
+:root[data-reduce-effects]:not([data-win-border-style='off'])
+  [data-win-pane-activity='working']
+  > .win-pane-sweep {
+  border: 1.5px solid var(--win-sweep-accent);
+  box-shadow: inset 0 0 6px color-mix(in srgb, var(--win-sweep-accent) 24%, transparent);
+}
+
+:root:not([data-win-border-style='off'])
+  [data-animation-offscreen]
+  [data-win-pane-activity='working']
+  > .win-pane-sweep,
+:root:not([data-win-border-style='off'])
+  [data-win-pane-activity='working'][data-animation-offscreen]
+  > .win-pane-sweep {
+  animation-play-state: paused;
+}
+
 @keyframes win-pane-orbit {
   from {
-    transform: translateX(calc(-100% - var(--edge-start, 0px)));
+    --win-sweep-angle: 0deg;
   }
   to {
-    transform: translateX(calc(200cqw + 200cqh - 100% - var(--edge-start, 0px)));
+    --win-sweep-angle: 360deg;
   }
 }
 @keyframes win-pane-wait {
@@ -444,9 +1098,33 @@
   }
 }
 @media (forced-colors: active) {
-  .win-pane-sweep > span {
+  .win-pane-sweep-halo,
+  .win-pane-sweep-subsurface {
+    display: none !important;
+  }
+  .win-pane-sweep-ring {
     forced-color-adjust: none;
-    background: Highlight;
+    background: conic-gradient(
+      from var(--win-sweep-angle) at 50% 50%,
+      Highlight 0deg 14deg,
+      transparent 14deg 290deg,
+      Highlight 290deg 360deg
+    ) !important;
+  }
+  :is(
+      [data-win-border-style='dual-titanium'],
+      [data-win-border-style='dual-aurora'],
+      [data-win-border-style='dual-hybrid']
+    )
+    .win-pane-sweep-ring {
+    background: conic-gradient(
+      from var(--win-sweep-angle) at 50% 50%,
+      Highlight 0deg 12deg,
+      transparent 12deg 116deg,
+      Highlight 116deg 192deg,
+      transparent 192deg 296deg,
+      Highlight 296deg 360deg
+    ) !important;
   }
 }
 

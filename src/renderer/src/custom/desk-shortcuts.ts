@@ -7,6 +7,7 @@ import {
   openDraft
 } from '@/custom/desk-actions'
 import { installInputCue } from './input-cue'
+import { installTerminalBorderStyle } from './terminal-border-style'
 import { useEffect } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { deskPanelOpen } from './DeskPanel'
@@ -94,10 +95,12 @@ export function useDeskShortcuts() {
       }
     }
     const removeCue = installInputCue()
+    const removeBorderStyle = installTerminalBorderStyle()
     const unsubscribe = listenDeskRequests()
     window.addEventListener('keydown', handle, true)
     return () => {
       removeCue()
+      removeBorderStyle()
       unsubscribe?.()
       window.removeEventListener('keydown', handle, true)
     }

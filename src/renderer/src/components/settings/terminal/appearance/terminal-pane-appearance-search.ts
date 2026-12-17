@@ -2,36 +2,81 @@ import { getTerminalClipboardSearchEntries } from '../terminal-clipboard-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { terminalBorderCopy } from '@/custom/terminal-border-copy'
+import type { SettingsSearchEntry } from '../../search/settings-search'
 
-export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.6e795fc619',
-      'Inactive pane opacity'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.18dd5026c6',
-      'Opacity applied to panes that are not currently active.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6c4c85ba43', 'dimming')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
-    description: translate(
-      'auto.components.settings.terminal.search.e58d4040d0',
-      'Thickness of the pane divider line.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f637a7dee9', 'thickness')
-    ]
+const getBaseTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    {
+      title: translate(
+        'auto.components.settings.terminal.search.6e795fc619',
+        'Inactive pane opacity'
+      ),
+      description: translate(
+        'auto.components.settings.terminal.search.18dd5026c6',
+        'Opacity applied to panes that are not currently active.'
+      ),
+      keywords: [
+        ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.6c4c85ba43', 'dimming')
+      ]
+    },
+    {
+      title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
+      description: translate(
+        'auto.components.settings.terminal.search.e58d4040d0',
+        'Thickness of the pane divider line.'
+      ),
+      keywords: [
+        ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
+        ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
+        ...translateSearchKeyword(
+          'auto.components.settings.terminal.search.f637a7dee9',
+          'thickness'
+        )
+      ]
+    }
+  ]
+)
+
+export function getTerminalPaneAppearanceSearchEntries(): SettingsSearchEntry[] {
+  const base = getBaseTerminalPaneAppearanceSearchEntries()
+  if (!isWindowsDesktopClient()) {
+    return base
   }
-])
+  return [
+    ...base,
+    {
+      title: terminalBorderCopy('borderStyle'),
+      description: terminalBorderCopy('borderStyleDesc'),
+      keywords: [
+        'border',
+        'glow',
+        'stream',
+        'working',
+        'single',
+        'dual',
+        'hybrid',
+        'aurora',
+        'titanium',
+        'prism',
+        'pane',
+        '边框',
+        '流光',
+        '运行',
+        '单流转',
+        '双流转',
+        '混合',
+        '极光玻影',
+        '钛金棱镜',
+        '双钛金',
+        '双极光'
+      ]
+    }
+  ]
+}
 
 export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(() => [
   {
