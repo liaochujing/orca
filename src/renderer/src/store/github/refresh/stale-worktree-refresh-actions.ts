@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
@@ -18,6 +19,9 @@ export const createStaleWorktreeRefreshActions = (
 ): Pick<GitHubSlice, 'refreshGitHubForWorktreeIfStale'> => ({
   // Why: activation is the strongest freshness signal; route through the coordinator to keep coalescing/rate-limit guards.
   refreshGitHubForWorktreeIfStale: (worktreeId) => {
+    if (desktopLite) {
+      return
+    }
     const state = get()
     let worktree: Worktree | undefined
     for (const worktrees of Object.values(selectWorktreesByRepo(state))) {

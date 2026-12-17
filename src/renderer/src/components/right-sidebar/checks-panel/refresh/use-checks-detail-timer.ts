@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   REVIEW_REFRESH_COOLDOWN_MS,
@@ -76,6 +77,9 @@ export function useChecksDetailTimer({
       return
     }
     const ownerCadence = (): PRAutoRefreshCadence => {
+      if (desktopLite) {
+        return 'off'
+      }
       const current = modelRef.current
       // The host that reads these checks owns the cadence: a paired host's setting, else this app's.
       return hostPRAutoRefreshCadence(
@@ -185,7 +189,7 @@ export function useChecksDetailTimer({
       },
       // Returning to the window is a promised foreground read in every mode: when only the owning
       // host's cadence (not settled checks) stopped the timer, focus still reads once.
-      refreshOnFocusWhileStopped: stoppedByCadence,
+      refreshOnFocusWhileStopped: desktopLite ? undefined : stoppedByCadence,
       replayVisibilityWhileInFlight: () => {
         const current = inFlightRef.current
         const qualified =
@@ -199,19 +203,21 @@ export function useChecksDetailTimer({
     refreshRef.current = cleanup.refresh
     // A cadence change (this app's or the owning host's) re-plans a mounted panel at once: a timer
     // stopped under "off" starts again, and one armed for Default is disarmed.
-    const unsubscribeCadence = subscribePRAutoRefreshCadence(() => {
-      if (inFlightRef.current?.identity === requestIdentity) {
-        return
-      }
-      const delay = policyDelay()
-      if (Number.isFinite(lastAttemptAtRef.current)) {
-        nextAttemptAtRef.current = delay === null ? Infinity : lastAttemptAtRef.current + delay
-      }
-      cleanup.replan()
-    })
+    const unsubscribeCadence = desktopLite
+      ? undefined
+      : subscribePRAutoRefreshCadence(() => {
+          if (inFlightRef.current?.identity === requestIdentity) {
+            return
+          }
+          const delay = policyDelay()
+          if (Number.isFinite(lastAttemptAtRef.current)) {
+            nextAttemptAtRef.current = delay === null ? Infinity : lastAttemptAtRef.current + delay
+          }
+          cleanup.replan()
+        })
     return () => {
       refreshRef.current = null
-      unsubscribeCadence()
+      unsubscribeCadence?.()
       cleanup()
     }
   }, [

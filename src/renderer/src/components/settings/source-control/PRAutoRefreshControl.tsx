@@ -1,8 +1,9 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useId } from 'react'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PRAutoRefreshCadence } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -33,9 +34,16 @@ export function PRAutoRefreshControl({
   const title = getPRAutoRefreshTitle(t)
   const description = getPRAutoRefreshDescription(t)
   const hintId = useId()
-  const unavailable = disabled || unsupported || cadence === null
+  const zh = useIntlLocale().startsWith('zh')
+  const unavailable = desktopLite || disabled || unsupported || cadence === null
   // Keep saved Minimal cadence intact; it belongs to the Less often choice.
-  const selected = unsupported ? 'default' : cadence === 'minimal' ? 'reduced' : cadence
+  const selected = desktopLite
+    ? 'off'
+    : unsupported
+      ? 'default'
+      : cadence === 'minimal'
+        ? 'reduced'
+        : cadence
   const hint = selected === null ? null : getPRAutoRefreshCadenceHint(selected, t)
   const disabledReason = unsupported
     ? t(
@@ -82,7 +90,11 @@ export function PRAutoRefreshControl({
         }
         description={
           <span id={hintId} aria-live="polite" className="block min-h-4">
-            {hint}
+            {desktopLite
+              ? zh
+                ? '桌面轻量模式已暂停本机自动刷新。主机设置保持不变。'
+                : 'Desktop lite mode pauses refreshes on this computer. Host settings are unchanged.'
+              : hint}
           </span>
         }
         control={

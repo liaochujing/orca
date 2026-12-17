@@ -1,3 +1,4 @@
+import { isDesktopLite } from '../../../custom/desktop-lite'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   getPRAutoRefreshCadence,
@@ -9,6 +10,10 @@ import {
 export function syncPRAutoRefreshCadence(
   store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> | null
 ): void {
+  if (isDesktopLite()) {
+    setPRAutoRefreshCadence('off')
+    return
+  }
   if (!store?.getSettings) {
     return
   }

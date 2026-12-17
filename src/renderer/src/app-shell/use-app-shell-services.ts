@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClosedEditorTabCleanup } from '../components/editor/model-lifetime/retention/useClosedEditorTabCleanup'
 import { useIpcEvents } from '../hooks/useIpcEvents'
@@ -51,7 +52,7 @@ export function useAppShellServices(): void {
   useProfileStateSaveDelayNotice()
   useRemoteRuntimeRecoveryTriggers()
   useUnsavedEditorHostReport()
-  useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
+  useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady && !desktopLite })
   useTerminalViewerColorPublication()
   useReadOnScreenAttention()
   useAppMenuPaste()

@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -47,6 +48,9 @@ export function createObserveTerminalGitHubPullRequestLink(
   const pending = new Set<string>()
   const confirmations = new PrioritySemaphore(3)
   return (worktreeId, link, context) => {
+    if (desktopLite) {
+      return
+    }
     const state = get()
     const owner = context
       ? resolveWorkspaceReferenceObservationOwner(state, worktreeId, context)

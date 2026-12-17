@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useEffect } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { appStoreActions } from '@/store/actions'
@@ -9,8 +10,10 @@ export function useWindowVisibilityEffects(): void {
     const handler = (): void => {
       if (document.visibilityState === 'visible') {
         appStoreActions.refreshAllGitHub()
-        appStoreActions.bumpGitHubPRVisibleRefreshGeneration()
-      } else {
+        if (!desktopLite) {
+          appStoreActions.bumpGitHubPRVisibleRefreshGeneration()
+        }
+      } else if (!desktopLite) {
         appStoreActions.reportVisibleGitHubPRRefreshCandidates([], Date.now())
       }
     }

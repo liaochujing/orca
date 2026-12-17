@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import '@/store/slices/linear/linear-issue-read'
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useMemo } from 'react'
@@ -82,6 +83,7 @@ export function useWorktreeCardLifecycleEffects({
   const hostedReviewExactKey = !branch || branch === 'HEAD' ? hostedReviewCacheKey : undefined
   useEffect(() => {
     if (
+      desktopLite ||
       !newCardStyle ||
       !hoverDetailsOpen ||
       !isWindowVisible() ||
@@ -134,7 +136,7 @@ export function useWorktreeCardLifecycleEffects({
   // Poll issues only while visible; hidden metadata does not justify GitHub calls.
   // Why web clients and folders too: this card is the only owner of its issue's freshness; nothing sweeps the catalog.
   useEffect(() => {
-    if (!repo || !worktree.linkedIssue || !issueCacheKey || !showIssue) {
+    if (desktopLite || !repo || !worktree.linkedIssue || !issueCacheKey || !showIssue) {
       return
     }
 
@@ -169,6 +171,7 @@ export function useWorktreeCardLifecycleEffects({
 
   useEffect(() => {
     if (
+      desktopLite ||
       !newCardStyle ||
       !hoverDetailsOpen ||
       showIssue ||

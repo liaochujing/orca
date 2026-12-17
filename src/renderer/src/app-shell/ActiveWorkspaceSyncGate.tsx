@@ -11,17 +11,17 @@ import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
 export function ActiveWorkspaceSyncGate(): React.JSX.Element | null {
   const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
   useWebSessionTabsSync()
-  // Learn each paired host's PR auto-refresh setting before the schedulers below plan with it.
-  useRemoteHostPRAutoRefreshCadence()
-  useVisibleReviewRefreshReporting()
   // Poll above the removable sidebar to keep rebase/merge badges fresh; wait for session readiness to protect first paint.
   useGitStatusPolling({ enabled: workspaceSessionReady })
   // Watch files above Explorer so editor changes still arrive on Source Control/Checks.
   useEditorExternalWatch()
-  return desktopLite ? null : <BotWorkspaceServices />
+  return desktopLite ? null : <FullWorkspaceServices />
 }
 
-function BotWorkspaceServices(): null {
+function FullWorkspaceServices(): null {
+  // Learn each paired host's PR auto-refresh setting before the schedulers below plan with it.
+  useRemoteHostPRAutoRefreshCadence()
+  useVisibleReviewRefreshReporting()
   useBotPanelMemory()
   return null
 }

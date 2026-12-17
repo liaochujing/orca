@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
@@ -87,6 +88,9 @@ export const createRefreshSweepActions = (
       return updates
     })
 
+    if (desktopLite) {
+      return
+    }
     if (!worktree.isBare && branch) {
       get().enqueueGitHubPRRefresh(worktreeId, 'post-push', 100, ownerHostId)
     }

@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useEffect } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
@@ -86,7 +87,7 @@ export function useVisiblePrRefreshReporting(args: {
       : cardProps.includes('pr') || cardProps.includes('ci'))
 
   useEffect(() => {
-    if (!enabled) {
+    if (desktopLite || !enabled) {
       publish(EMPTY_VISIBLE_REVIEW_IDS)
       return
     }

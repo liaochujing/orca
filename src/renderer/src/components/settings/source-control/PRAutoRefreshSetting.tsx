@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -42,7 +43,7 @@ function usePRAutoRefreshHostCadence(
   const unsupported = useHostLacksPRAutoRefresh(environmentId)
 
   useEffect(() => {
-    if (!environmentId) {
+    if (desktopLite || !environmentId) {
       return
     }
     // Re-read on mount even when known: the host may have changed while this client had no contact.
