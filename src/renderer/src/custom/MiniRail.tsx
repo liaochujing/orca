@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { selectSidebarFilterState } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { appStoreActions } from '@/store/actions'
 import { RepoMark, RepoMarkView } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -64,14 +66,34 @@ function buildItems(rows: readonly HostSectionRow[]): MiniItem[] {
 }
 
 const signature = (items: readonly MiniItem[]): string =>
-  items.map((item) => (item.kind === 'gap' ? '|' : `${item.key}:${item.name}`)).join(',')
+  items
+    .map((item) => (item.kind === 'gap' ? '|' : `${item.key}:${item.name}:${item.project}`))
+    .join(',')
+
+// What shapes the list: catalog, grouping, order and filters, not agent status or terminal output.
+const structure = (s: AppState): readonly unknown[] => [
+  selectSidebarFilterState(s),
+  s.repos,
+  s.worktreesByRepo,
+  s.folderWorkspaces,
+  s.projectGroups,
+  s.collapsedGroups,
+  s.groupBy,
+  s.sortBy,
+  s.settings
+]
 
 // Rows are rebuilt from the sidebar's own plan, throttled, only while the rail is mounted.
 function useMiniItems(): MiniItem[] {
   const [items, setItems] = useState(() => buildItems(computeUnmountedSidebarRows()))
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = useAppStore.subscribe(() => {
+    const unsubscribe = useAppStore.subscribe((state, previous) => {
+      const next = structure(state)
+      const before = structure(previous)
+      if (next.every((value, index) => value === before[index])) {
+        return
+      }
       timer ??= setTimeout(() => {
         timer = undefined
         const next = buildItems(computeUnmountedSidebarRows())
