@@ -1,5 +1,6 @@
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { shortAgentTitle, tabDetails } from '@/custom/tab-details'
+import { useTerminalFrameActivity } from '@/custom/use-terminal-frame-activity'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
@@ -191,7 +192,9 @@ export default function SortableTab({
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
-  const enhance = isWindowsDesktopClient() && !!tabAgent
+  const desktop = isWindowsDesktopClient()
+  useTerminalFrameActivity(renameOwnerRef, desktop && isActive ? statusTabId : null, activityStatus)
+  const enhance = desktop && !!tabAgent
   const compact = enhance && !tab.customTitle ? shortAgentTitle(displayTitle) : displayTitle
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : compact
   const tabRoot = (

@@ -276,6 +276,79 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--split-pane-accent) 20%, transparent);
 }
 
+/* Keep the indicator above the retained terminal (z-10) without taking its input or resizing it. */
+[data-win-pane-activity]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: 11;
+  color: var(--split-pane-accent, var(--color-theme-accent));
+}
+[data-win-pane-activity='working']::after {
+  top: 0;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--background) 12%, currentColor 46%);
+  box-shadow:
+    0 0 6px currentColor,
+    -6px 0 5px -1px currentColor,
+    -14px 0 7px -2px color-mix(in srgb, currentColor 60%, transparent);
+  offset-path: inset(3px round var(--split-card-radius));
+  offset-distance: 8%;
+}
+[data-win-pane-activity='waiting']::after,
+[data-win-pane-activity='done']::after {
+  inset: 0;
+  border-radius: calc(var(--split-card-radius) - 1.5px);
+  border: 2px solid currentColor;
+  box-shadow: inset 0 0 10px color-mix(in srgb, currentColor 36%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-effects]) [data-win-pane-activity='working']::after {
+    will-change: transform;
+    animation: win-pane-orbit 6s linear infinite;
+  }
+  :root:not([data-reduce-effects]) [data-win-pane-activity='waiting']::after {
+    animation: win-pane-wait 1.9s ease-in-out infinite;
+  }
+  :root:not([data-reduce-effects]) [data-win-pane-activity='done']::after {
+    animation: win-pane-finish 900ms ease-out both;
+  }
+}
+@keyframes win-pane-orbit {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+@keyframes win-pane-wait {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.16;
+  }
+}
+@keyframes win-pane-finish {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+}
+@media (forced-colors: active) {
+  [data-win-pane-activity='working']::after {
+    background: Highlight;
+  }
+}
+
 /* Concentric inner radius for anchored overlays inside split cards (--shell-card-radius - 1.5px). */
 [data-retained-pane-host]:not([data-single-group-frame]) {
   border-bottom-left-radius: calc(var(--split-card-radius) - 1.5px);
