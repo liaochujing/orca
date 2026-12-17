@@ -20,7 +20,13 @@ const entries = {
   copyFailed: ['复制失败', 'Copy failed'],
   doubleClickOpen: ['双击文件打开方式', 'Double-click opens files in'],
   openWithVsCode: ['VS Code', 'VS Code'],
-  openWithOrca: ['Orca 编辑器', 'Orca editor']
+  openWithOrca: ['Orca 编辑器', 'Orca editor'],
+  sessionChanges: ['本次改动', 'Uncommitted'],
+  allPrefix: ['全部', 'All'],
+  allSuffix: ['项 →', '→'],
+  copyPath: ['复制路径', 'Copy Path'],
+  dotfilesHidden: ['已隐藏点号文件', 'Dotfiles hidden'],
+  show: ['显示', 'Show']
 } as const
 export type RightPanelWord = keyof typeof entries
 const chinese = (key: RightPanelWord) => entries[key][0]

@@ -6,8 +6,11 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
+import { readRightPanelPrefs, updateRightPanelPrefs } from '@/custom/right-panel-prefs'
 
 const initialStoreState = useAppStore.getState()
+// Dotfiles visibility is this client's (custom/explorer-dotfiles); hidden until shown.
+const dotfilesShown = (): boolean => readRightPanelPrefs().dotfilesShown.includes('wt-1')
 const originalUserAgent = navigator.userAgent
 
 function setUserAgent(value: string): void {
@@ -117,6 +120,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       showDotfilesByWorktree: {},
       keybindings: {}
     })
+    updateRightPanelPrefs({ dotfilesShown: [] })
     setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
   })
 
@@ -142,7 +146,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
         shiftKey: true
       })
       expect(outsideEvent.defaultPrevented).toBe(false)
-      expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+      expect(dotfilesShown()).toBe(false)
     }
 
     // Works when a row inside the explorer is focused.
@@ -154,7 +158,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(fromRow.defaultPrevented).toBe(true)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBe(false)
+    expect(dotfilesShown()).toBe(true)
 
     // Swallows held repeats without toggling again.
     const repeated = dispatchKey(rowButton, {
@@ -165,7 +169,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       repeat: true
     })
     expect(repeated.defaultPrevented).toBe(true)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBe(false)
+    expect(dotfilesShown()).toBe(true)
 
     // Works when the explorer viewport background itself is focused.
     viewport.focus()
@@ -176,7 +180,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(fromViewport.defaultPrevented).toBe(true)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
     unmount()
   })
 
@@ -187,16 +191,16 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     rowButton.focus()
 
     dispatchKey(rowButton, { key: '>', code: 'Period', ctrlKey: true, shiftKey: true })
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBe(false)
+    expect(dotfilesShown()).toBe(true)
 
     act(() => {
       useAppStore.setState({ keybindings: { 'fileExplorer.toggleDotfiles': ['Mod+H'] } })
     })
     dispatchKey(rowButton, { key: '>', code: 'Period', ctrlKey: true, shiftKey: true })
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBe(false)
+    expect(dotfilesShown()).toBe(true)
 
     dispatchKey(rowButton, { key: 'h', code: 'KeyH', ctrlKey: true })
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
     unmount()
   })
 
@@ -212,7 +216,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(inputEvent.defaultPrevented).toBe(false)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
 
     rowButton.focus()
     rerender({
@@ -225,7 +229,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(inlineEvent.defaultPrevented).toBe(false)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
 
     rerender({ inlineInput: null })
     rowButton.focus()
@@ -239,7 +243,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(searchViewEvent.defaultPrevented).toBe(false)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
 
     act(() => {
       useAppStore.setState({ rightSidebarExplorerView: 'files', rightSidebarOpen: false })
@@ -251,7 +255,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
       shiftKey: true
     })
     expect(closedSidebarEvent.defaultPrevented).toBe(false)
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
     unmount()
   })
 
@@ -267,7 +271,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     rowButton.focus()
 
     dispatchKey(rowButton, { key: '.', code: 'Period', metaKey: true, shiftKey: true })
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBe(false)
+    expect(dotfilesShown()).toBe(true)
 
     rowButton.remove()
     document.body.focus()
@@ -277,7 +281,7 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
 
     expect(document.activeElement).toBe(viewport)
     dispatchKey(viewport, { key: '.', code: 'Period', metaKey: true, shiftKey: true })
-    expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
+    expect(dotfilesShown()).toBe(false)
     unmount()
   })
 })

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useAppStore } from '@/store/index'
+import { toggleWorktreeDotfiles } from '@/custom/explorer-dotfiles'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
@@ -36,7 +36,7 @@ export function tryHandleFileExplorerDotfilesShortcut(args: {
   event.stopImmediatePropagation()
   if (!event.repeat && activeWorktreeId) {
     const previouslyFocused = document.activeElement
-    useAppStore.getState().toggleShowDotfilesForWorktree(activeWorktreeId)
+    toggleWorktreeDotfiles(activeWorktreeId)
     // Why: hiding dotfiles unmounts a focused dotfile row; keep focus in the explorer so explorer keys continue working.
     if (previouslyFocused instanceof HTMLElement) {
       requestAnimationFrame(() => {

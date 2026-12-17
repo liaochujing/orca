@@ -46,6 +46,8 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { toggleWorktreeDotfiles, useWorktreeDotfilesShown } from '@/custom/explorer-dotfiles'
+import { ExplorerChanges, HiddenDotfilesNotice } from '@/custom/ExplorerChanges'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
@@ -80,10 +82,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const collapseAllDirs = appStoreActions.collapseAllDirs
   const activeFileId = useAppStoreKey('activeFileId')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
-  const showDotfiles = useAppStoreKey('showDotfilesByWorktree', (showDotfilesByWorktree) =>
-    activeWorktreeId ? (showDotfilesByWorktree[activeWorktreeId] ?? true) : true
-  )
-  const toggleShowDotfilesForWorktree = appStoreActions.toggleShowDotfilesForWorktree
+  const showDotfiles = useWorktreeDotfilesShown(activeWorktreeId)
 
   const savedRoot = useAppStoreKey(
     'explorerDisplayRootByWorktree',
@@ -206,9 +205,9 @@ function FileExplorerFiles(): React.JSX.Element {
   }, [activeWorktreeId, collapseAllDirs, hasNameFilter])
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
-      toggleShowDotfilesForWorktree(activeWorktreeId)
+      toggleWorktreeDotfiles(activeWorktreeId)
     }
-  }, [activeWorktreeId, toggleShowDotfilesForWorktree])
+  }, [activeWorktreeId])
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
   const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner)
   const selectedNode = selection.selectedPath
@@ -322,6 +321,13 @@ function FileExplorerFiles(): React.JSX.Element {
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
         />
+        {activeRepoSupportsGit && !searchOpen ? (
+          <ExplorerChanges
+            worktreeId={activeWorktreeId}
+            worktreePath={activeWorktree?.path ?? null}
+            owner={openInOwner}
+          />
+        ) : null}
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice
             rootSelect={
@@ -383,6 +389,7 @@ function FileExplorerFiles(): React.JSX.Element {
             />
           }
         />
+        {showDotfiles || searchOpen ? null : <HiddenDotfilesNotice onShow={handleToggleDotfiles} />}
       </div>
 
       {readOnly ? null : (
