@@ -27,8 +27,8 @@ function findNode(
 }
 
 /**
- * Custom card layout: the compact agent marks join the title row instead of a second line.
- * Leaves the template untouched if upstream reshaped it.
+ * Custom card layout: the compact agent marks join the title row instead of a second line, and the
+ * screen badge sits beside the title status. Leaves the template untouched if upstream reshaped it.
  */
 export function patchWorkspaceCardTemplate<T>(json: T): T {
   const template = structuredClone(json) as TemplateJson
@@ -50,10 +50,15 @@ export function patchWorkspaceCardTemplate<T>(json: T): T {
   vars.titleAgents = vars.line2Agents
   vars.line2Agents = 'false'
   const statusIndex = trailing.children.findIndex((child) => child.el === 'TitleStatus')
-  trailing.children.splice(statusIndex, 0, {
-    el: 'AgentMarkStack',
-    when: 'vars.titleAgents',
-    props: { hasHoverDetails: '=vars.hoverDetails && !ws.isRenaming' }
-  })
+  trailing.children.splice(
+    statusIndex,
+    0,
+    {
+      el: 'AgentMarkStack',
+      when: 'vars.titleAgents',
+      props: { hasHoverDetails: '=vars.hoverDetails && !ws.isRenaming' }
+    },
+    { el: 'ScreenBadge' }
+  )
   return template as T
 }

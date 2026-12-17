@@ -1,5 +1,6 @@
 import { useDeskShortcuts } from '@/custom/desk-shortcuts'
 import { DeskPanel } from '@/custom/DeskPanel'
+import { ScreenPresencePublisher } from '@/custom/screen-presence'
 import { memo, Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
@@ -184,6 +185,7 @@ export function AppWorkspaceShell(props: {
       )}
     >
       <DeskPanel />
+      <ScreenPresencePublisher />
       {/* With or without the rail, the frame draws one card around the panes (main.css [data-shell-card]) so tabs
           and sidebar look the same either way; the content column paints nothing of its own. */}
       <div
