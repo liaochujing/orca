@@ -58,6 +58,7 @@ import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
+import { useRightPanelTopLayout } from '@/custom/right-panel-tabs'
 
 const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
 
@@ -234,7 +235,7 @@ function RightSidebarInner(): React.JSX.Element {
     </div>
   ) : null
 
-  const topActivityLayout = useMemo(
+  const upstreamTopActivityLayout = useMemo(
     () =>
       getTopActivityBarLayout(
         visibleItems,
@@ -247,6 +248,11 @@ function RightSidebarInner(): React.JSX.Element {
         Boolean(hiddenActiveItem)
       ),
     [visibleItems, topActivityStripWidth, effectiveTab, hasDesktopWindowChrome, hiddenActiveItem]
+  )
+  const topActivityLayout = useRightPanelTopLayout(
+    upstreamTopActivityLayout,
+    visibleItems,
+    activityBarPosition === 'top' && !isBotPage
   )
 
   const sideActivityBarIcons = visibleItems.map((item) => (
