@@ -73,8 +73,9 @@ function hasControlChar(value: string): boolean {
 /**
  * The drop pipeline's rules for an explorer path (terminal-drop-handler): the file and the PTY must
  * share one host, a local WSL shell gets the Linux spelling, and the shell picks the quoting. A path
- * that cannot be spelled safely for that shell (control bytes; `$`, `` ` ``, `%` or `"` in a Windows
- * shell, which may be PowerShell; a spelling left for the other OS) is refused, never guessed.
+ * that cannot be spelled safely for that shell (control bytes; `$`, `` ` ``, `%`, `"` or the curly
+ * quotes PowerShell also reads as quotes in a Windows shell, which may be PowerShell; a spelling
+ * left for the other OS) is refused, never guessed.
  */
 export function planTerminalInsert(
   target: TerminalTarget,
@@ -131,7 +132,7 @@ export function planTerminalInsert(
     hasControlChar(spelled) ||
     (targetShell === 'posix'
       ? !spelled.startsWith('/')
-      : spelled.startsWith('/') || /[$`%"]/.test(spelled))
+      : spelled.startsWith('/') || /[$`%"\u201C\u201D\u201E]/.test(spelled))
   return unsafe
     ? { ok: false, reason: 'insertUnsafe' }
     : { ok: true, path: spelled, targetShell, transport }
