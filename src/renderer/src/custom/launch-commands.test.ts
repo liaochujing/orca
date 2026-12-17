@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildTabAgentLaunchOptions,
   findMatchingTabAgentLaunchOptions,
-  matchingAgentLaunchOptions
+  matchingAgentLaunchOptions,
+  tabAgentLaunchOptionDisabled
 } from '@/components/tab-bar/create-entry/tab-agent-launch-options'
 import {
   LAUNCH_COMMANDS_STORAGE_KEY,
@@ -212,6 +213,17 @@ describe('launch commands storage', () => {
   })
 })
 
+describe('normalizeLaunchCommand line safety', () => {
+  it('rejects C1 controls and Unicode line or paragraph separators', () => {
+    for (const command of ['claude-c\u0085', 'claude\u2028-c', 'claude\u2029', '\u009bclaude']) {
+      expect(normalizeLaunchCommand({ label: 'C', command })).toEqual({
+        ok: false,
+        error: 'invalid-command-chars'
+      })
+    }
+  })
+})
+
 describe('launch command search ranking and lookup', () => {
   it('ranks default Claude ahead of custom-launch options for query "claude"', () => {
     const customEntries = [
@@ -251,5 +263,32 @@ describe('launch command search ranking and lookup', () => {
     expect(rankedForAlias[0]?.id).toBe(toLaunchCommandOptionId('claude-c'))
     expect(isLaunchCommandOptionId(rankedForAlias[0]?.id)).toBe(true)
     expect(findLaunchCommandByOptionId(rankedForAlias[0]?.id)).toEqual(customEntries[0])
+  })
+
+  it('never lets another account take Enter while the default agent is waiting or still loading', () => {
+    const custom = buildLaunchCommandAgentOptions(
+      [{ id: 'claude-c', label: 'Claude C', command: 'claude-c-skip', agent: 'claude', os: 'any' }],
+      true
+    )
+    expect(custom[0]?.disabled).toBe(true)
+    // Survives the picker's readiness pass, which recomputes terminalWaiting from rows.
+    const loading = matchingAgentLaunchOptions(undefined, custom, 'claude', true)
+    expect(loading.map((option) => tabAgentLaunchOptionDisabled(option))).toEqual([true])
+    const ready = matchingAgentLaunchOptions(
+      undefined,
+      [
+        ...buildLaunchCommandAgentOptions(
+          [{ id: 'other', label: 'Claude Other', command: 'claude-o', agent: 'claude', os: 'any' }],
+          false
+        ),
+        ...custom
+      ],
+      'claude',
+      false
+    )
+    expect(ready.map((option) => option.id)).toEqual([
+      'custom-launch:other',
+      'custom-launch:claude-c'
+    ])
   })
 })

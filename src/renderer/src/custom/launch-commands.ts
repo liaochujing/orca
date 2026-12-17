@@ -49,7 +49,8 @@ function isLaunchCommandOs(value: unknown): value is LaunchCommandOs {
 function hasDisallowedControlChar(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
-    if (code <= 0x1f || code === 0x7f) {
+    // C0, DEL, C1 and the Unicode line and paragraph separators can all break a typed line.
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
       return true
     }
   }

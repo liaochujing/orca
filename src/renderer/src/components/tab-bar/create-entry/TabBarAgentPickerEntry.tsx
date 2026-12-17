@@ -35,7 +35,10 @@ export function TabBarAgentPickerEntry({
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStoreKey('settings', (settings) => settings?.agentCmdOverrides)
-  const customLaunchOptions = useLaunchCommandAgentOptions(props.worktreeId)
+  const customLaunchOptions = useLaunchCommandAgentOptions(
+    props.worktreeId,
+    props.terminalPending === true || entries.length === 0
+  )
   const launchOptions = useMemo(
     () => [...buildAgentPickerLaunchOptions(entries, commandOverrides), ...customLaunchOptions],
     [entries, commandOverrides, customLaunchOptions]

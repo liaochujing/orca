@@ -1,3 +1,6 @@
+import { toast } from 'sonner'
+import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
+import { launchCommandCopy } from './launch-command-copy'
 import { useCallback, useMemo } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { TabAgentLaunchOption } from '@/components/tab-bar/create-entry/tab-agent-launch-options'
@@ -61,15 +64,20 @@ function buildLaunchCommandAliases(entry: Pick<LaunchCommand, 'label' | 'command
   return [...aliases]
 }
 
+/** `waiting` while the host terminal or agent list is not ready, so Enter on a bare agent name
+ *  never falls through to another account. */
 export function buildLaunchCommandAgentOptions(
-  entries: readonly LaunchCommand[]
+  entries: readonly LaunchCommand[],
+  waiting = false
 ): TabAgentLaunchOption[] {
   return entries.map((entry) => ({
     id: toLaunchCommandOptionId(entry.id),
     agent: entry.agent,
     label: entry.label,
     aliases: buildLaunchCommandAliases(entry),
-    reason: entry.command
+    reason: entry.command,
+    // `disabled`, not `terminalWaiting`: the picker recomputes waiting from the row these lack.
+    ...(waiting ? { disabled: true } : {})
   }))
 }
 
@@ -88,7 +96,15 @@ export function resolveLaunchCommandExecutionOs(
     return 'posix'
   }
   if (context.resolvedLaunchPlatform === 'win32') {
-    return context.queuedShell === 'posix' ? 'posix' : 'win32'
+    // The shell a new terminal really gets, after the project's runtime choice.
+    const shell = resolveTerminalCreatedShell(
+      state,
+      worktreeId,
+      undefined,
+      undefined,
+      undefined
+    ).createdShellOverride
+    return shell && /(?:^|[\\/])(?:wsl|bash|git-bash)(?:\.exe)?$/i.test(shell) ? 'posix' : 'win32'
   }
   return null
 }
@@ -124,12 +140,28 @@ export function useVisibleLaunchCommands(worktreeId: string): readonly LaunchCom
   )
 }
 
-export function useLaunchCommandAgentOptions(worktreeId: string): TabAgentLaunchOption[] {
+export function useLaunchCommandAgentOptions(
+  worktreeId: string,
+  waiting: boolean
+): TabAgentLaunchOption[] {
   const visible = useVisibleLaunchCommands(worktreeId)
-  return useMemo(() => buildLaunchCommandAgentOptions(visible), [visible])
+  return useMemo(() => buildLaunchCommandAgentOptions(visible, waiting), [visible, waiting])
 }
 
-export async function runLaunchCommand({
+/** Opens the terminal and reports a refusal, since the + menu has already closed. */
+export async function runLaunchCommand(args: {
+  worktreeId: string
+  groupId?: string
+  entry: LaunchCommand
+}): Promise<boolean> {
+  const started = await startLaunchCommand(args).catch(() => false)
+  if (!started) {
+    toast.error(launchCommandCopy('launchFailed'))
+  }
+  return started
+}
+
+async function startLaunchCommand({
   worktreeId,
   groupId,
   entry
