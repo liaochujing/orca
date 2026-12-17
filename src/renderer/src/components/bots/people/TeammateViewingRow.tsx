@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
+import { useWorkspaceHasTopChromeBar } from '@/app-shell/chrome/workspace-top-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -33,6 +34,7 @@ export function TeammateViewingRow({
   const name = useViewedTeammateName(view)
   const sidebarOpen = useAppStoreKey('sidebarOpen')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const hasWorkspaceTopChromeBar = useWorkspaceHasTopChromeBar()
   useEffect(() => {
     if (!home) {
       return undefined
@@ -54,7 +56,7 @@ export function TeammateViewingRow({
       className="flex h-(--app-header-height) shrink-0 items-center gap-2.5 bg-app-canvas pr-1.5 pl-3 text-xs [-webkit-app-region:drag]"
     >
       {/* Same spacers the top strip keeps: the floating sidebar toggles stay clickable. */}
-      {sidebarOpen ? null : (
+      {sidebarOpen || hasWorkspaceTopChromeBar ? null : (
         <CollapsedSidebarHeaderSpacer className="-ml-3 [-webkit-app-region:no-drag]" />
       )}
       <ConnectorAvatar avatarUrl={null} name={name} className="size-4" />
@@ -74,7 +76,7 @@ export function TeammateViewingRow({
         </TooltipTrigger>
         <TooltipContent>{t('bots.people.backTip', 'Back (Esc)')}</TooltipContent>
       </Tooltip>
-      {rightSidebarOpen ? null : (
+      {rightSidebarOpen || hasWorkspaceTopChromeBar ? null : (
         <div className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]" />
       )}
     </div>

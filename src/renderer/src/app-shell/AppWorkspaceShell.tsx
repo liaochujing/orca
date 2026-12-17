@@ -2,6 +2,11 @@ import { useDeskShortcuts } from '@/custom/desk-shortcuts'
 import { DeskPanel } from '@/custom/DeskPanel'
 import { ScreenPresencePublisher } from '@/custom/screen-presence'
 import { useRightPanelFloating } from '@/custom/RightPanelDock'
+import {
+  useWorkspaceHasTopChromeBar,
+  useWorkspaceTopChromeBar,
+  WorkspaceShellContent
+} from '@/custom/WorkspaceShellContent'
 import { memo, Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
@@ -103,6 +108,7 @@ function PendingCreationSurface(props: {
 
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
+  const hasTopChrome = useWorkspaceHasTopChromeBar()
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -118,7 +124,9 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <PendingCreationSurface
           creationId={activePendingCreationId}
-          reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
+          reserveCollapsedSidebarHeaderSpace={
+            layout.leftTitlebarChromeLayout.isFloating && !hasTopChrome
+          }
         />
       ) : null}
       {activeView === 'terminal' &&
@@ -168,6 +176,7 @@ export function AppWorkspaceShell(props: {
   const rightPanelFloating = useRightPanelFloating()
   const connectedToRightSidebar =
     layout.showRightSidebarControls && layout.rightSidebarOpen && !rightPanelFloating
+  const showWorkspaceTopChromeBar = useWorkspaceTopChromeBar(layout, connectedToRightSidebar)
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
   const [hasOpenedRightSidebar, setHasOpenedRightSidebar] = useState(layout.rightSidebarOpen)
   if (layout.rightSidebarOpen && !hasOpenedRightSidebar) {
@@ -195,6 +204,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-shell-card-top-chrome={showWorkspaceTopChromeBar ? '' : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
@@ -235,7 +245,9 @@ export function AppWorkspaceShell(props: {
               }
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
             />
-            <div
+            <WorkspaceShellContent
+              topChrome={showWorkspaceTopChromeBar}
+              layout={layout}
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
@@ -255,7 +267,7 @@ export function AppWorkspaceShell(props: {
               {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
               <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
                 {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
-                {showsFloatingRightSidebarToggle(layout) && (
+                {!showWorkspaceTopChromeBar && showsFloatingRightSidebarToggle(layout) && (
                   <div
                     className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
                     style={
@@ -314,7 +326,7 @@ export function AppWorkspaceShell(props: {
                   <SharedBotPendingPageHost />
                 </div>
               </div>
-            </div>
+            </WorkspaceShellContent>
           </div>
         </div>
         {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}

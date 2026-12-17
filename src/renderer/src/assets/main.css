@@ -1858,8 +1858,9 @@ body[data-modal-overlay-open]
   background-clip: padding-box;
 }
 
-/* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
-[data-shell-card] .titlebar + * > [data-workspace-shell-content] {
+/* Non-workspace pages and top-chrome-framed workspaces sit below a 36px row, so keep the top hairline visible there. */
+[data-shell-card] .titlebar + * [data-workspace-shell-content],
+[data-shell-card] [data-workspace-top-chrome] + [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
 }
@@ -2091,7 +2092,7 @@ body[data-modal-overlay-open]
 /* A tinted left sidebar differs from --shell-frame; fill behind the card's rounded left corners (both the
    docked header at top-left and the list at bottom-left) so untinted frame patches don't peek through. */
 [data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted],
-[data-shell-card]
+[data-shell-card]:not([data-shell-card-top-chrome])
   [data-app-left-column][data-sidebar-tinted]
   .titlebar-left:not(.titlebar-left-floating) {
   box-shadow: var(--shell-card-radius) 0 0 0 var(--worktree-sidebar);
@@ -2128,6 +2129,7 @@ body[data-modal-overlay-open]
   :is(
     .titlebar,
     .titlebar-left-floating,
+    [data-workspace-top-chrome],
     [data-right-sidebar-panel-column],
     .side-activity-bar-windows-inset
   ) {
@@ -2731,6 +2733,16 @@ html.native-shell .app-layout {
   width: var(--window-controls-leading-width, 0px);
 }
 
+/* Reserve the native/custom caption width inside [data-workspace-top-chrome], accounting for .app-shell-frame's right inset. */
+.workspace-top-chrome-controls-spacer {
+  width: max(0px, calc(var(--window-controls-width, 0px) - var(--shell-card-inset)));
+  -webkit-app-region: no-drag;
+}
+
+.workspace-top-chrome-drag {
+  -webkit-app-region: drag;
+}
+
 .right-sidebar-header-drag {
   -webkit-app-region: drag;
   user-select: none;
@@ -2749,6 +2761,7 @@ html.native-shell .app-layout {
   :is(
     .titlebar,
     .titlebar-left,
+    .workspace-top-chrome-drag,
     .right-sidebar-header-drag,
     [data-terminal-focus-release-surface='true']
   ) {

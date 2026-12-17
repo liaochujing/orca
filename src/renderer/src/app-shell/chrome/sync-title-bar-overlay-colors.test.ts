@@ -60,6 +60,22 @@ describe('resolveTitleBarOverlaySurface', () => {
       resolveTitleBarOverlaySurface({
         ...BASE_LAYOUT,
         rightSidebarOpen: false,
+        workspaceTopChromeBar: true
+      })
+    ).toBe('frame')
+    expect(
+      resolveTitleBarOverlaySurface({
+        ...BASE_LAYOUT,
+        rightSidebarOpen: false,
+        workspaceChromeActive: false,
+        creationLayoutActive: true,
+        workspaceTopChromeBar: true
+      })
+    ).toBe('frame')
+    expect(
+      resolveTitleBarOverlaySurface({
+        ...BASE_LAYOUT,
+        rightSidebarOpen: false,
         workspaceChromeActive: false,
         showSidebar: false
       })

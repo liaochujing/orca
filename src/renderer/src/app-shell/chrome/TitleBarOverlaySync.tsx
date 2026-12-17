@@ -7,8 +7,10 @@ import {
   resolveTitleBarOverlaySurface,
   syncTitleBarOverlayColors
 } from './sync-title-bar-overlay-colors'
+import { useRightPanelFloating } from '@/custom/RightPanelDock'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 import type { WindowControlsOverlayState } from './use-window-controls-overlay'
+import { shouldShowWorkspaceTopChromeBar } from './workspace-top-chrome'
 
 const ROOT_THEME_ATTRIBUTES = [
   'class',
@@ -63,7 +65,17 @@ export function TitleBarOverlaySync({
   layout: AppChromeLayout
   nativeControls: WindowControlsOverlayState
 }): null {
-  const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  const rightPanelFloating = useRightPanelFloating()
+  const connectedToRightSidebar =
+    layout.showRightSidebarControls && layout.rightSidebarOpen && !rightPanelFloating
+  const workspaceTopChromeBar = shouldShowWorkspaceTopChromeBar({
+    hasTrailingWindowControls: nativeControls.trailing > 0,
+    leftTitlebarShouldMount: layout.leftTitlebarChromeLayout.shouldMount,
+    stackedSidebarOpen: layout.stackedSidebarOpen,
+    connectedToRightSidebar
+  })
+  const cardBelowHeader =
+    !workspaceTopChromeBar && layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   const surface = resolveTitleBarOverlaySurface({
     leadingOnly: nativeControls.leading > 0 && nativeControls.trailing === 0,
     showSidebar: layout.showSidebar,
@@ -73,6 +85,7 @@ export function TitleBarOverlaySync({
     workspaceChromeActive: layout.workspaceChromeActive,
     creationLayoutActive: layout.creationLayoutActive,
     cardBelowHeader,
+    workspaceTopChromeBar,
     stackedSidebarOpen: layout.stackedSidebarOpen
   })
   const tabStripKey = useAppStore((state) =>

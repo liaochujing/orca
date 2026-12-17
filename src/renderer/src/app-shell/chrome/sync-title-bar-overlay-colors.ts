@@ -100,6 +100,8 @@ export type TitleBarOverlayLayoutInput = {
   creationLayoutActive: boolean
   /** Docked rail + collapsed left sidebar: top 36px sits on the shell frame above the workspace card. */
   cardBelowHeader: boolean
+  /** Dedicated 36px shell-frame top row keeps workspace/creation cards clear of trailing window controls. */
+  workspaceTopChromeBar?: boolean
   /** Non-workspace page with docked left sidebar open: .titlebar sits inside [data-workspace-shell-content]. */
   stackedSidebarOpen: boolean
 }
@@ -117,6 +119,9 @@ export function resolveTitleBarOverlaySurface(
     return layout.showSidebar && layout.sidebarOpen ? 'left-titlebar' : 'frame'
   }
   if (layout.showRightSidebarControls && layout.rightSidebarOpen) {
+    return 'frame'
+  }
+  if (layout.workspaceTopChromeBar) {
     return 'frame'
   }
   if (!layout.workspaceChromeActive) {
