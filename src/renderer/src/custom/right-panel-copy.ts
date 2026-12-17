@@ -12,6 +12,10 @@ const entries = {
   insertTerminal: ['插入到当前终端', 'Insert into Active Terminal'],
   noTerminal: ['此工作区没有活动终端', 'No active terminal in this workspace'],
   terminalOtherHost: ['活动终端与此文件不在同一主机', 'The active terminal runs on another host'],
+  shellUnknown: [
+    '无法确认该终端的 Shell 类型，请改用复制路径',
+    "Can't tell which shell this terminal runs; copy the path instead"
+  ],
   insertUnsafe: [
     '此路径无法在该终端安全输入，请改用复制路径',
     'This path cannot be typed safely in that shell; copy it instead'

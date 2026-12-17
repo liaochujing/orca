@@ -17,6 +17,8 @@ import {
   toLocalWslDropPath
 } from '@/components/terminal-pane/input/file-drop/terminal-drop-local-wsl'
 import { recordTerminalUserInputForLeaf } from '@/components/terminal-pane/input/terminal-input-activity'
+import { isWslShellOverride } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { PtyTransport } from '@/components/terminal-pane/pty-transport/pty-transport-types'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import {
@@ -63,7 +65,10 @@ type InsertPlan =
   | { ok: true; path: string; targetShell: TerminalTargetShell; transport: PtyTransport }
   | {
       ok: false
-      reason: Extract<RightPanelWord, 'terminalOtherHost' | 'insertUnsafe' | 'noTerminal'>
+      reason: Extract<
+        RightPanelWord,
+        'terminalOtherHost' | 'insertUnsafe' | 'noTerminal' | 'shellUnknown'
+      >
     }
 
 function hasControlChar(value: string): boolean {
@@ -116,10 +121,22 @@ export function planTerminalInsert(
   if (!worktreePath || (!runtimeEnvironmentId && connectionId === undefined)) {
     return { ok: false, reason: 'noTerminal' }
   }
-  const localWsl =
-    !runtimeEnvironmentId && connectionId === null
-      ? getLocalWslDropTarget(useAppStore.getState(), context.worktreeId, worktreePath)
-      : null
+  const localPty = !runtimeEnvironmentId && connectionId === null
+  let localWsl = localPty
+    ? getLocalWslDropTarget(useAppStore.getState(), context.worktreeId, worktreePath)
+    : null
+  if (localPty && !localWsl) {
+    // A plain folder (no repo runtime, no UNC root) says nothing about the shell; the PTY's own
+    // launch does. Without it the shell is unknown, so refuse rather than guess a Windows one.
+    const metadata = transport.getLocalSessionMetadata?.()
+    if (!metadata) {
+      return { ok: false, reason: 'shellUnknown' }
+    }
+    const cwdDistro = metadata.cwd ? (parseWslUncPath(metadata.cwd)?.distro ?? null) : null
+    if (cwdDistro || isWslShellOverride(metadata.shellOverride)) {
+      localWsl = { distro: cwdDistro }
+    }
+  }
   const targetShell = localWsl
     ? 'posix'
     : resolveTerminalDropTargetShell({
