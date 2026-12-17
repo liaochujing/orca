@@ -68,7 +68,7 @@ if git rebase --onto "$TARGET_COMMIT" "$OLD_BASE_COMMIT" custom; then
   git log --oneline "${TARGET_COMMIT}..custom"
   echo ""
   echo "Next steps:"
-  echo "  1. Check if any upstream-bugfix commit was dropped (fixed upstream) and update CUSTOMIZATION.md if so."
+  echo "  1. Check if any upstream-bugfix commit was dropped (fixed upstream) and archive it in CUSTOM-CHANGELOG.md if so."
   echo "  2. Install updated deps (if lockfile changed): pnpm install --frozen-lockfile"
   echo "  3. Typecheck touched areas: pnpm tc:node && pnpm tc:web"
   echo "  4. Push updated fork branch: git push --force-with-lease origin custom"

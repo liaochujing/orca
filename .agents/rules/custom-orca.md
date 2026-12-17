@@ -5,7 +5,7 @@ description: 'Orca 本地定制 Fork（~/code/custom_tool/orca）单真源入口
 
 # Orca 本地定制 Fork 规则（单真源入口）
 
-> **唯一真源（SSOT）**：所有当前 A/B 类定制清单、命令细节与排障说明统一维护在 [CUSTOMIZATION.md](../../CUSTOMIZATION.md)。**开始任何同步、修改、编译或排障前，先阅读 `CUSTOMIZATION.md`；新增/移除定制时只更新 `CUSTOMIZATION.md`，勿在本文件重复罗列条目。**
+> **唯一真源（SSOT）**：定制开发规则、上游同步、构建打包与排障流程统一维护在 [CUSTOMIZATION.md](../../CUSTOMIZATION.md)；BUG/UX 登记表、每项定制的行为、用法、验证范围、限制与归档统一记在 [CUSTOM-CHANGELOG.md](../../CUSTOM-CHANGELOG.md)。**开始任何同步、修改、编译或排障前先阅读 `CUSTOMIZATION.md`，改动已有定制前再读 `CUSTOM-CHANGELOG.md`；新增、调整或移除定制时只写 `CUSTOM-CHANGELOG.md`（`CUSTOMIZATION.md` 只在规则或流程变化时修改），勿在本文件重复罗列条目。**
 
 1. **分支与零冲突隔离**：`upstream` = `stablyai/orca`，`origin` = `liaochujing/orca`；所有定制保持在 `custom` 分支的线性 commit 栈（1 项 1 独立 commit，仅用 `./scripts/custom/sync-upstream.sh` 浅拉取 + `rebase`，禁止 `merge` 上游）。**严禁修改上游 `AGENTS.md` 或 `.claude/settings.json`**。
 2. **A/B 分类提交**：A 类（上游 Bug 修复）用 `fix(scope): ...`，上游合入后 rebase `--skip` 并归档；B 类（个人交互偏好）用 `feat(scope): ...`，跨版本保留；文档/脚本变更单独提交 `chore(custom): ...`。
