@@ -1,0 +1,231 @@
+import { attention, matchesClearReceipt } from './idle-attention'
+import { closeEmptyChat, confirmChat } from './idle-chat'
+import { useAppStore } from '@/store/index'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
+import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeMobileSessionTabCloseResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { IdleSession } from '../../../shared/window-ownership/desktop-tools'
+import { desktopLiteAvailable } from './desktop-lite'
+import { candidate, type Candidate } from './idle-candidates'
+import { noInputSinceOpenOrClear } from './idle-state'
+import { deskPanelOpen } from './DeskPanel'
+
+const closing = new Set<string>()
+function current(item: IdleSession) {
+  const { worktreeId, tabId } = item.location
+  const tab = useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
+  const latest = tab && candidate(tab)
+  return latest?.item.identity === item.identity ? latest : null
+}
+
+async function checked(c: Candidate, automatic: boolean): Promise<IdleSession | null> {
+  const { item, pty } = c
+  if (automatic && item.visible) {
+    return null
+  }
+  if (item.kind === 'agent-session') {
+    // The status feed confirms turns but cannot attest to the absence of a remote viewer.
+    return (await confirmChat(c, automatic)) ? item : null
+  }
+  if (!pty) {
+    return null
+  }
+  const proof = await attention({ ...c, pty, worktreeId: item.location.worktreeId })
+  if (
+    !proof ||
+    typeof proof.shownRemotely !== 'boolean' ||
+    !noInputSinceOpenOrClear(proof.lastInputAt, item.reset ? item.since : undefined) ||
+    (item.reset && !matchesClearReceipt(pty, item.since, proof.lastInputAt))
+  ) {
+    return null
+  }
+  if (proof.shownRemotely) {
+    return automatic ? null : { ...item, guarded: true }
+  }
+  return item
+}
+
+function candidates() {
+  if (!desktopLiteAvailable) {
+    return []
+  }
+  const list: Candidate[] = []
+  const now = Date.now()
+  for (const tabs of Object.values(useAppStore.getState().unifiedTabsByWorktree)) {
+    for (const tab of tabs ?? []) {
+      const c = candidate(tab, now)
+      if (c) {
+        list.push(c)
+      }
+    }
+  }
+  return list
+}
+
+export async function idleSessions(): Promise<IdleSession[]> {
+  const items: IdleSession[] = []
+  const todo = candidates()
+  const worker = async () => {
+    while (todo.length) {
+      const next = todo.pop()
+      if (!next) {
+        break
+      }
+      const item = await checked(next, false).catch(() => null)
+      if (item && current(item)) {
+        items.push(item)
+      }
+    }
+  }
+  await Promise.all([worker(), worker()])
+  return items
+}
+
+async function safeProcess(c: Candidate, automatic: boolean) {
+  if (!c.pty) {
+    return false
+  }
+  const process = await inspectRuntimeTerminalProcess(c.pty, { scanChildProcesses: true })
+  if (
+    process.verdict === 'unverifiable' ||
+    process.childProcessEvidence === 'unverifiable' ||
+    process.runningWork === 'unverifiable'
+  ) {
+    return false
+  }
+  if (
+    process.idleShellProven ||
+    process.runningWork === 'idle' ||
+    (process.runningWork !== 'running' && process.childProcessEvidence === 'no-children')
+  ) {
+    return true
+  }
+  // A live CLI at its prompt still has a child process. Only an explicit batch may retire it.
+  return (
+    !automatic &&
+    !!c.agent &&
+    !!process.foregroundProcess &&
+    process.foregroundProcess.toLowerCase().replace(/\.exe$/, '') === c.agent.toLowerCase()
+  )
+}
+
+export async function closeIdle(
+  item: IdleSession,
+  automatic: boolean,
+  enabled = () => true
+): Promise<boolean> {
+  if (!desktopLiteAvailable || item.guarded || closing.has(item.identity)) {
+    return false
+  }
+  const original = current(item)
+  if (!original || (automatic && original.item.visible)) {
+    return false
+  }
+  closing.add(item.identity)
+  try {
+    const { environment, pty } = original
+    if (pty) {
+      // Check the owner before a process probe so disused or disconnected hosts stay asleep.
+      if (automatic && environment && !(await checked(original, true))) {
+        return false
+      }
+      if (
+        environment &&
+        !(await runtimeEnvironmentSupportsCapability(
+          environment,
+          SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY
+        ))
+      ) {
+        return false
+      }
+      if (!(await safeProcess(original, automatic))) {
+        return false
+      }
+    }
+    const verified = await checked(original, automatic)
+    const fresh = current(item)
+    if (
+      !verified ||
+      verified.guarded ||
+      !fresh ||
+      !enabled() ||
+      (automatic && (fresh.item.visible || deskPanelOpen())) ||
+      (!item.visible && fresh.item.visible)
+    ) {
+      return false
+    }
+    const { worktreeId, tabId } = item.location
+    if (item.kind === 'agent-session') {
+      return await closeEmptyChat(fresh, () => {
+        const live = current(item)
+        return (
+          !!live &&
+          enabled() &&
+          (!automatic || !deskPanelOpen()) &&
+          (!live.item.visible || (!automatic && item.visible))
+        )
+      })
+    }
+    if (environment && pty) {
+      // Bind the close to this exact PTY; no optimistic prune, force or replay on a reconnect.
+      const terminal = getRemoteRuntimeTerminalHandle(pty)
+      const tab = useAppStore
+        .getState()
+        .unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
+      if (!terminal || !tab) {
+        return false
+      }
+      const hostTab =
+        resolveHostSessionTabIdForWebSessionTab({
+          environmentId: environment,
+          worktreeId,
+          tabId: tab.entityId
+        }) ?? toHostSessionTabId(tab.entityId)
+      const result = await callRuntimeRpc<RuntimeMobileSessionTabCloseResult>(
+        { kind: 'environment', environmentId: environment },
+        'session.tabs.close',
+        {
+          worktree: toRuntimeWorktreeSelector(worktreeId),
+          tabId: hostTab,
+          terminal,
+          reason: 'user'
+        },
+        {
+          timeoutMs: 6000,
+          expectedEnvironmentPairingRevision: fresh.revision,
+          expectedEnvironmentRuntimeId: fresh.runtime
+        }
+      )
+      return result.closed === true && !result.refused
+    }
+    return dispatchWorkspaceTabCommand({
+      type: 'close',
+      target: { kind: 'tab', worktreeId, tabId },
+      bulk: true
+    })
+  } finally {
+    closing.delete(item.identity)
+  }
+}
+
+export async function closeBackgroundIdle(enabled: () => boolean) {
+  if (deskPanelOpen()) {
+    return
+  }
+  for (const c of candidates()) {
+    if (!enabled() || deskPanelOpen()) {
+      return
+    }
+    if (c.item.visible || (c.item.kind === 'agent-session' && c.environment)) {
+      continue
+    }
+    await closeIdle(c.item, true, enabled).catch(() => false)
+  }
+}

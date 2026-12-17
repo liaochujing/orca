@@ -1,3 +1,4 @@
+import { IdleSessions } from './IdleSessions'
 import { useMemo, useRef, useState } from 'react'
 import { Activity, CheckCheck, MessageCircleQuestion, PanelsTopLeft, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -89,6 +90,7 @@ export function SessionList({
   showMap: () => void
 }) {
   const word = useDeskCopy()
+  const [idle, setIdle] = useState(false)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState('')
   const all = useMemo(() => sessions(views), [views])
@@ -102,6 +104,9 @@ export function SessionList({
     rows.findIndex((row) => row.id === selected)
   )
   const list = useRef<HTMLDivElement>(null)
+  if (idle) {
+    return <IdleSessions search={query} back={() => setIdle(false)} pick={pick} />
+  }
   return (
     <>
       <div className="relative">
@@ -158,6 +163,9 @@ export function SessionList({
             </span>
           </Button>
         ))}
+        <Button variant="ghost" size="sm" onClick={() => setIdle(true)}>
+          {word('idleFilter')}
+        </Button>
         <Button variant="outline" size="sm" className="ml-auto" onClick={showMap}>
           <PanelsTopLeft />
           {word('windowMap')}

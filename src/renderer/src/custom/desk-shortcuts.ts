@@ -1,3 +1,4 @@
+import { installAutoClose } from './idle-auto'
 import {
   openDeskMap,
   openDeskQueue,
@@ -97,10 +98,12 @@ export function useDeskShortcuts() {
     const removeCue = installInputCue()
     const removeBorderStyle = installTerminalBorderStyle()
     const unsubscribe = listenDeskRequests()
+    const stopAutoClose = installAutoClose()
     window.addEventListener('keydown', handle, true)
     return () => {
       removeCue()
       removeBorderStyle()
+      stopAutoClose()
       unsubscribe?.()
       window.removeEventListener('keydown', handle, true)
     }

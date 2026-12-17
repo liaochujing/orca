@@ -1,3 +1,4 @@
+import { markDeskInput } from '@/custom/idle-input'
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useAppStore } from '@/store/index'
 import { panelLock } from '@/custom/desk-actions'
@@ -114,6 +115,9 @@ function Editor({
     setError('')
     try {
       await deliver(target, text, submit)
+      if (submit && text.trim() === '/clear') {
+        markDeskInput(makePaneKey(target.context.tabId, target.pane.leafId), Date.now())
+      }
       drafts.delete(target.pane.terminal)
       finish(true)
     } catch (err) {
@@ -135,6 +139,7 @@ function Editor({
           e.currentTarget.setSelectionRange(saved.start, saved.end)
         }}
         onChange={(e) => {
+          markDeskInput(makePaneKey(target.context.tabId, target.pane.leafId))
           remember()
           setText(e.currentTarget.value)
         }}

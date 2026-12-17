@@ -1,0 +1,243 @@
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type { IdleSession } from '../../../shared/window-ownership/desktop-tools'
+import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { parseRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { useAppStore } from '@/store/index'
+import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
+import { readLastTerminalInputAt } from '@/lib/terminal/input/terminal-input-activity-coalescing'
+import { getDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
+import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
+import { getForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { load } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import {
+  getStructuredAgentSessionPendingSends,
+  structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { locationOf } from './desk-navigation'
+import { deskProject } from './desk-workspace'
+import { inputBoundary } from './idle-input'
+import { idleStart } from './idle-state'
+
+export type Candidate = {
+  item: IdleSession
+  entity: string
+  revision?: number
+  runtime?: string
+  pty?: string
+  environment?: string
+  agent?: string
+}
+
+function emptyDraft(scope: string) {
+  const draft = readNativeChatComposerDraft(scope)
+  return (
+    !draft.text &&
+    !draft.images.length &&
+    !draft.targetSelection &&
+    !Object.keys(draft.pastedTextFiles ?? {}).length
+  )
+}
+
+function chat(tab: Tab) {
+  const state = useAppStore.getState()
+  const target = structuredAgentSessionTargetForTab(state, tab)
+  if (!target || isBotChatTab(tab, state)) {
+    return null
+  }
+  const id = tab.entityId
+  const feed = getStructuredAgentSessionStatusFeed(target)
+  const status = feed.getSnapshot().get(id)
+  const scope = structuredAgentSessionDraftScopeKey(id)
+  const boundary = inputBoundary(scope)
+  if (
+    !status ||
+    status.workspaceId !== tab.worktreeId ||
+    feed.getSessionObservation(id) !== 'live' ||
+    (status.status !== null && !(boundary && status.status === 'idle')) ||
+    (!boundary && status.latestPrompt) ||
+    status.lastAssistantMessage ||
+    status.forkedFrom ||
+    status.keepRunningOnClose ||
+    status.awaitsAnswer ||
+    status.children?.length ||
+    status.backgroundTasks?.length ||
+    status.stopping ||
+    status.sleptAt ||
+    status.hostExecutionPhase === 'starting' ||
+    structuredAgentSessionSendOut(id) ||
+    structuredAgentSessionSendsHeld(id) ||
+    getStructuredAgentSessionPendingSends(id).length ||
+    !emptyDraft(scope)
+  ) {
+    return null
+  }
+  return {
+    boundary,
+    version: status.updatedAt,
+    environment: target.kind === 'environment' ? target.environmentId : undefined
+  }
+}
+
+function terminal(tab: Tab) {
+  const state = useAppStore.getState()
+  const id = tab.entityId
+  const record = state.tabsByWorktree[tab.worktreeId]?.find((t) => t.id === id)
+  const layout = state.terminalLayoutsByTabId[id]
+  if (
+    !record ||
+    record.isPinned ||
+    record.pendingActivationSpawn ||
+    record.recovery ||
+    layout?.root?.type !== 'leaf'
+  ) {
+    return null
+  }
+  const leaf = layout.root.leafId
+  const pty = layout.ptyIdsByLeafId?.[leaf]
+  if (
+    !pty ||
+    collectTabPtyIds(state, id).length !== 1 ||
+    (record.ptyId && pty !== record.ptyId) ||
+    parseAppSshPtyId(pty) ||
+    getDriverForPty(pty).kind === 'mobile'
+  ) {
+    return null
+  }
+  if (!isTerminalLeafId(leaf) || !id || id.includes(':')) {
+    return null
+  }
+  const scope = makePaneKey(id, leaf)
+  const entry = state.agentStatusByPaneKey.get(scope)
+  const boundary = inputBoundary(scope)
+  const stamp = readLastTerminalInputAt(state.lastTerminalInputAtByPaneKey, scope)
+  const last = readKeyedTerminalInputAt({ [scope]: stamp }, scope)
+  if (
+    (last && (!boundary || last > boundary + 500)) ||
+    state.sleepingAgentSessionsByPaneKey[scope] ||
+    !emptyDraft(scope)
+  ) {
+    return null
+  }
+  if (
+    entry &&
+    (entry.state !== 'done' ||
+      entry.restoredUnconfirmed ||
+      entry.interactivePrompt ||
+      entry.orchestration ||
+      entry.children?.length ||
+      entry.subagents?.length ||
+      entry.executionHost === 'shared' ||
+      (!entry.sessionBoundary &&
+        (!boundary || (entry.evidenceObservedAt ?? entry.updatedAt) > boundary) &&
+        (entry.prompt || entry.lastAssistantMessage || entry.turnStartedAt)))
+  ) {
+    return null
+  }
+  if (
+    !boundary &&
+    (entry?.prompt || entry?.lastCompletedAssistantMessage || record.restoredFromSession)
+  ) {
+    return null
+  }
+  const remote = parseRemoteRuntimePtyId(pty)
+  if (remote && !remote.environmentId) {
+    return null
+  }
+  return {
+    boundary,
+    version: entry?.updatedAt,
+    pty,
+    environment: remote?.environmentId ?? undefined,
+    agent: entry?.agentType
+  }
+}
+
+export function candidate(tab: Tab, now = Date.now()): Candidate | null {
+  const state = useAppStore.getState()
+  const kind = tab.contentType
+  if (
+    !load.hydrated ||
+    load.gaveUp ||
+    !state.workspaceSessionReady ||
+    tab.isPinned ||
+    (kind !== 'terminal' && kind !== 'agent-session') ||
+    !idleStart(tab.createdAt, undefined, now)
+  ) {
+    return null
+  }
+  const location = locationOf(tab)
+  if (!location) {
+    return null
+  }
+  const info = kind === 'terminal' ? terminal(tab) : chat(tab)
+  if (
+    !info ||
+    location.host !== (info.environment ? toRuntimeExecutionHostId(info.environment) : 'local')
+  ) {
+    return null
+  }
+  if (info.boundary === 0) {
+    return null
+  }
+  const since = idleStart(tab.createdAt, info.boundary, now)
+  if (!since) {
+    return null
+  }
+  const revision = info.environment ? getRuntimeEnvironmentRevision(info.environment) : undefined
+  const runtime = info.environment
+    ? readRuntimeHostStatusEntry(info.environment)?.status?.runtimeId
+    : undefined
+  if (info.environment && !runtime) {
+    return null
+  }
+  const pty = 'pty' in info && typeof info.pty === 'string' ? info.pty : undefined
+  const agent = 'agent' in info && typeof info.agent === 'string' ? info.agent : undefined
+  const knownGroup = state.groupsByWorktree[tab.worktreeId]?.find((g) => g.id === tab.groupId)
+  const visible =
+    !knownGroup ||
+    !knownGroup.tabOrder.includes(tab.id) ||
+    (state.activeWorktreeId === tab.worktreeId &&
+      state.groupsByWorktree[tab.worktreeId]?.some((g) => g.activeTabId === tab.id)) ||
+    (kind === 'terminal' && getForegroundTerminalTabIds().includes(tab.entityId))
+  return {
+    entity: tab.entityId,
+    revision,
+    runtime,
+    item: {
+      location,
+      kind,
+      visible,
+      project: deskProject(tab.worktreeId),
+      guarded: false,
+      since,
+      reset: !!info.boundary,
+      identity: JSON.stringify([
+        location.key,
+        location.host,
+        tab.worktreeId,
+        tab.id,
+        tab.entityId,
+        tab.createdAt,
+        pty,
+        kind,
+        since,
+        revision,
+        runtime,
+        info.version
+      ])
+    },
+    pty,
+    environment: info.environment,
+    agent
+  }
+}

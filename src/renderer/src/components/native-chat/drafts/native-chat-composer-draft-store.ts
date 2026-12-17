@@ -1,3 +1,4 @@
+import { markDeskInput } from '@/custom/idle-input'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -139,6 +140,9 @@ export function updateNativeChatComposerDraft(
   }
   const current = records.get(scopeKey) ?? EMPTY_DRAFT
   const text = change.text ?? current.text
+  if ((text && text !== current.text) || change.images?.length) {
+    markDeskInput(scopeKey)
+  }
   const document = 'document' in change ? change.document : current.document
   const sourcePasted = change.pastedTextFiles ?? current.pastedTextFiles
   const pastedTextFiles = sourcePasted

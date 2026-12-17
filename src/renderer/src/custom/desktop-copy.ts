@@ -17,6 +17,34 @@ const entries = {
   onscreen: ['当前显示', 'On screen'],
   everything: ['全部', 'All'],
   chat: ['聊天', 'Chat'],
+  idleFilter: ['闲置 ≥ 15 分钟', 'Idle ≥ 15 min'],
+  idleSearch: [
+    '搜索项目、标题、窗口编号或会话类型',
+    'Search by project, title, window number, or session type'
+  ],
+  idleOpened: ['新建', 'Opened'],
+  idleAuto: ['自动关闭后台闲置会话', 'Auto-close idle background sessions'],
+  idleRule: [
+    '仅列出新建后或发送 /clear 后至少 15 分钟没有再输入的终端和聊天。点击会话可跳转。',
+    'Terminals and chats with no input for 15 minutes after opening or sending /clear. Select a session to visit it.'
+  ],
+  idleProtect: [
+    '自动关闭仅处理本机可确认安全的后台标签。跳过运行、等待、固定、有草稿或其他设备正在查看的会话。远程独立聊天仅可手动关闭。',
+    'Automatic cleanup skips visible, busy, waiting, pinned, drafted or unverified sessions. Close remote standalone chats manually.'
+  ],
+  idleViewed: ['设备正在查看，跳过', 'In view · protected'],
+  idleManual: ['仅手动', 'Manual only'],
+  idleClose: ['批量关闭匹配项', 'Close matching sessions'],
+  idleWarning: [
+    '关闭可能结束共享会话，影响其他设备。请确认远程聊天没有人在用。状态变化或无法核实的终端会跳过。',
+    'Closing can end shared sessions on other devices. Check that remote chats are unused. Changed sessions and unverified terminals are skipped.'
+  ],
+  idleConfirm: ['确认关闭', 'Confirm close'],
+  idleClosing: ['正在关闭…', 'Closing…'],
+  idleCancel: ['取消', 'Cancel'],
+  idleRequested: ['已请求关闭', 'Close requested'],
+  idleSkipped: ['跳过或未确认', 'Skipped or unconfirmed'],
+  idleSaveFailed: ['未能保存自动关闭偏好', 'Could not save the auto-close preference'],
   tab: ['标签', 'Tab'],
   findSession: [
     '搜索项目、会话标题、Agent 或最近消息',

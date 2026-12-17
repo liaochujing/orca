@@ -1,3 +1,4 @@
+import { observeDeskTerminalInput } from '@/custom/idle-input'
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -158,6 +159,7 @@ export function installInterruptInputIntent(session: ConnectPanePtySession): voi
     // All delivered input meets here; submitting AskUserQuestion must infer an answer no hook will report.
     session.questionAnsweredInference.observeSentTerminalInput(data)
     if (!isPassiveTerminalInputReport(data)) {
+      observeDeskTerminalInput(session.cacheKey, data)
       dismissRetainedProgramResult(session.cacheKey, useAppStore.getState())
     }
   }

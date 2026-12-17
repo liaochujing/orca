@@ -39,6 +39,16 @@ export type DeskTab = {
   visible: boolean
   kind: string
 }
+export type IdleSession = {
+  location: DeskLocation
+  project: string
+  since: number
+  reset: boolean
+  kind: 'terminal' | 'agent-session'
+  visible: boolean
+  guarded: boolean
+  identity: string
+}
 export type DeskView = {
   tabs: DeskTab[]
   tasks: DeskTask[]
@@ -70,9 +80,16 @@ export type DeskQuery =
   | { kind: 'layout' }
   | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
   | { kind: 'move'; location: DeskLocation; destination: string }
+  | { kind: 'idleList' }
+  | { kind: 'closeIdle'; item: IdleSession }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
-export type DeskAnswer = boolean | DeskView | DeskLayoutInfo | { exchange: ExchangeResult }
+export type DeskAnswer =
+  | boolean
+  | DeskView
+  | DeskLayoutInfo
+  | { exchange: ExchangeResult }
+  | { idle: IdleSession[] }
 export type DeskMessage =
   | { id: string; query: DeskQuery; expiresAt: number }
   | { id: string; answer: DeskAnswer }

@@ -1,3 +1,5 @@
+import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
+import { markDeskInput } from '@/custom/idle-input'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { useCallback, useContext, useRef } from 'react'
@@ -110,6 +112,12 @@ export function useStructuredAgentSessionCommandWrite(
       return await runWithFinally(
         async () => {
           const outcome = await send()
+          if (outcome.kind === 'done' && outcome.value.state === 'completed') {
+            markDeskInput(
+              structuredAgentSessionDraftScopeKey(outcome.value.replacementSessionId ?? sessionId),
+              Date.now()
+            )
+          }
           movedOn = outcome.kind === 'done' && outcome.value.replacementSessionId !== undefined
           return outcome
         },
