@@ -323,7 +323,17 @@ Orca Windows 完整定制更新包 · `<ver>`
 ./scripts/custom/deploy-server.sh rollback    # 撤销最近一次切换（也可传 ~/.local/share/orca-server/prev-<标签>）
 ```
 
-- `install` 的步骤：核对 `.sha256` 只有一行、文件名就是这个包、摘要与包本身一致；检查 unit 直接运行 `current/orcad/orcad-server.js`，且 drop-in 没有改 ExecStart；解包到 `.staging-*`，确认包内 Node 能加载 `orcad-server.js`；新包与现役的 `CUSTOM-BUILD.replaced` 摘要和官方基线都相同时直接跳过；比现役版本旧时要求 `--allow-downgrade`；服务主进程自己持有终端（守护进程不可用的降级状态）时拒绝重启；记下终端持有进程；把 `current` 改名为 `prev-<旧标签>`，新目录换成 `current`；官方升级了 Node 运行时时，精确改写 unit 里的 Node 路径（旧 unit 留 `.bak-*`）；重启服务，在干净环境里用 `orca-ide status --environment local` 等到 `ready`，并核对版本一致、应答进程就是 unit 的 MainPID；最后核对终端持有进程没变。切换后任何一步失败（改 unit、重启、120 秒内未就绪），都会把新目录移开、换回旧目录和旧 unit 并重启；能否恢复成功都会如实写进记录。
+- `install` 的步骤：
+  1. 核对 `.sha256` 只有一行、文件名就是这个包，并且摘要与包本身一致。
+  2. 检查 unit 直接运行 `current/orcad/orcad-server.js`，drop-in 没有改 ExecStart。
+  3. 解包到 `.staging-*`，确认包内 Node 能加载 `orcad-server.js`。
+  4. 新包与现役的 `CUSTOM-BUILD.replaced` 摘要、官方基线都相同，并且服务正常就绪时，直接跳过。
+  5. 新包比现役版本旧时，要求加 `--allow-downgrade`。
+  6. 通过本机运行时 socket 调用上游的 `orcad.terminalCensus` 清点终端：服务主进程自己持有终端（守护进程不可用的降级状态）时拒绝重启；内置聊天会话会被中断，先提示；最后一次清点时暂停新建终端 60 秒，避免清点后又冒出进程内终端。
+  7. 把 `current` 改名为 `prev-<旧标签>`，把新目录换成 `current`。官方升级了 Node 运行时时，精确改写 unit 里的 Node 路径，旧 unit 留作 `.bak-*`。
+  8. 重启服务。在干净环境里用 `orca-ide status --environment local` 等到 `ready`，核对版本一致、应答进程就是 unit 的 MainPID；5 秒后再确认一次。
+  9. 再清点一次终端，数量少于重启前时告警，并返回 2。
+  10. 切换后任何一步失败（改 unit、重启、未就绪，或者被 Ctrl+C / TERM 中断），都会把新目录移开，换回旧目录和旧 unit，再重启；恢复成功与否都写进记录。退役标记和回滚目标只在新版本确认就绪后才更新。
 - 重启时三端会断线几秒，之后自动重连，终端不受影响。服务端内存里的状态会重新累计，比如终端最近一次输入的时间。
 - `rollback` 撤销最近一次切换（install 或 rollback），目标记在 `~/.local/share/orca-server/rollback-target`；连续两次 `rollback` 会在两个版本之间来回切，要回到更早的版本就传 `prev-<标签>`。只接受该目录下真实存在的 `prev-*` / `failed-*` 目录，不接受符号链接。`prev-*` 按退役时间只保留最近 3 个，`rollback-target` 指向的目录和当前目录不会被清理。`deploy-history.log` 记录每次安装和回滚。
 

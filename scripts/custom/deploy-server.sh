@@ -10,10 +10,11 @@
 #       undoes the last switch (install or rollback); DIR picks another kept prev-*/failed-* tree
 #
 # Terminals live in the PTY daemon and orca-terminal-host, which a service restart leaves running
-# (KillMode=process). A switch moves current aside as prev-<label>, moves the new tree in, restarts
-# the unit, waits until the unit's own process reports ready with the expected version, and checks
-# the terminal holders are the same processes. Any failure after the move puts the previous tree
-# (and unit file) back and restarts it.
+# (KillMode=process). A switch asks the running server for its terminal census (refusing when it
+# holds terminals itself, and closing terminal admission until the restart), moves current aside as
+# prev-<label>, moves the new tree in, restarts the unit, waits until the unit's own process reports
+# ready with the expected version, and counts the terminals again. Any failure or interrupt after
+# the move puts the previous tree (and unit file) back and restarts it.
 #
 # Environment overrides:
 #   ORCA_SERVER_ROOT       (default ~/.local/share/orca-server)
@@ -127,12 +128,13 @@ check_unit() {
   [[ -f "$UNIT_FILE" ]] || die "Cannot find the unit file of $UNIT"
   local dropin
   for dropin in $(systemctl --user show -p DropInPaths --value "$UNIT"); do
-    ! grep -q '^ExecStart' "$dropin" || die "$dropin overrides ExecStart; keep ExecStart in $UNIT_FILE only"
+    ! grep -Eq '^[[:space:]]*ExecStart[[:space:]]*=' "$dropin" \
+      || die "$dropin overrides ExecStart; keep ExecStart in $UNIT_FILE only"
   done
   local exec_lines
-  exec_lines="$(grep '^ExecStart=' "$UNIT_FILE" || true)"
-  [[ -n "$exec_lines" && "$(printf '%s\n' "$exec_lines" | wc -l)" -eq 1 ]] \
-    || die "$UNIT_FILE should have exactly one ExecStart line"
+  exec_lines="$(grep -E '^[[:space:]]*ExecStart[[:space:]]*=' "$UNIT_FILE" || true)"
+  [[ -n "$exec_lines" && "$(printf '%s\n' "$exec_lines" | wc -l)" -eq 1 && "$exec_lines" == ExecStart=* ]] \
+    || die "$UNIT_FILE should have exactly one plain ExecStart= line"
   local node_path server_path
   read -r node_path server_path _ <<<"${exec_lines#ExecStart=}"
   [[ "$server_path" == "$CURRENT/orcad/orcad-server.js" ]] \
@@ -243,12 +245,44 @@ except Exception:
   done | sort
 }
 
-# Terminals the server process holds itself (daemon unavailable): a restart would end them.
-in_process_terminals() {
-  local pid
-  pid="$(main_pid)"
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 0
-  ps -o tty=,pid=,args= --ppid "$pid" 2>/dev/null | awk '$1 != "?"' || true
+# The running server's own terminal census (orcad.terminalCensus over its local socket):
+# "<live> <inProcess> <chats> <protocols>", or "unanswered". With $1 > 0 it also closes terminal
+# admission for that many ms, so no terminal can start between the count and the restart.
+census() {
+  python3 -I - "$USER_DATA/orca-runtime.json" "${1:-0}" <<'PY' 2>/dev/null || echo unanswered
+import json, socket, sys, time, uuid
+meta = json.load(open(sys.argv[1]))
+endpoint = next(t["endpoint"] for t in meta["transports"] if t["kind"] == "unix")
+params = {"activatedAt": int(time.time() * 1000)}
+if int(sys.argv[2]) > 0:
+    params.update(closeAdmissionForMs=int(sys.argv[2]), admissionFenceId=str(uuid.uuid4()))
+conn = socket.socket(socket.AF_UNIX)
+conn.settimeout(20)
+conn.connect(endpoint)
+request = {"id": "deploy-census", "authToken": meta["authToken"], "method": "orcad.terminalCensus", "params": params}
+conn.sendall((json.dumps(request) + "\n").encode())
+buf = b""
+while True:
+    chunk = conn.recv(1 << 16)
+    if not chunk:
+        raise SystemExit(1)
+    buf += chunk
+    for line in buf.split(b"\n"):
+        try:
+            reply = json.loads(line)
+        except ValueError:
+            continue
+        if reply.get("id") != "deploy-census":
+            continue
+        result = reply.get("result") or {}
+        live, inproc = result.get("liveSessions"), result.get("inProcessSessions")
+        if not reply.get("ok") or live is None or inproc is None:
+            print("unanswered")
+        else:
+            protocols = ",".join(str(v) for v in result.get("daemonProtocolVersions") or []) or "-"
+            print(live, inproc, result.get("chatSessions") or 0, protocols)
+        raise SystemExit(0)
+PY
 }
 
 record() {
@@ -294,77 +328,123 @@ verify_tree() {
     || die "$dir/orcad/orcad-server.js fails its load check"
 }
 
-# Puts the unit runtime path in line with current/, restarts and waits for ready.
+# Puts the unit runtime path in line with current/, restarts and waits for ready; then checks it
+# is still ready a moment later, so a server that crashes right after coming up is not accepted.
 activate() {
   align_unit_runtime || return 1
   echo "[INFO] Restarting $UNIT (clients reconnect by themselves) ..."
   systemctl --user restart "$UNIT" || return 1
-  wait_ready "$1"
+  wait_ready "$1" || return 1
+  sleep 5
+  READY_TIMEOUT=10 wait_ready "$1"
 }
 
-# Swaps $1 in for current/ and activates it. On any failure after the swap, the new tree goes to
-# $3 (its own path for a rollback target, failed-<label> for a package) and the previous tree,
-# with the previous unit file, is restarted.
+# State of a switch in progress; restore_previous and the signal trap use it.
+SWAP_ACTIVE=0
+SW_PREV=""
+SW_PARK=""
+SW_ACTION=""
+SW_OLD_LABEL=""
+SW_NEW_LABEL=""
+SW_OLD_EXPECTED=""
+
+# After the swap: moves the new tree to SW_PARK, puts the previous tree and unit back, restarts it.
+restore_previous() {
+  SWAP_ACTIVE=0
+  local parked
+  parked="$(fresh_path "$SW_PARK")"
+  if move_dir "$CURRENT" "$parked" && move_dir "$SW_PREV" "$CURRENT" && restore_unit \
+    && systemctl --user restart "$UNIT" && wait_ready "$SW_OLD_EXPECTED"; then
+    echo "[INFO] Put $SW_OLD_LABEL back and restarted it; the new tree is at $parked" >&2
+    record "$SW_ACTION-failed $SW_OLD_LABEL -> $SW_NEW_LABEL (restored $SW_OLD_LABEL; new tree $(basename "$parked"))"
+  else
+    echo "[ERROR] Could not bring $SW_OLD_LABEL back. current=$CURRENT prev=$SW_PREV new=$parked unit backup=${UNIT_BACKUP:-none}" >&2
+    record "$SW_ACTION-failed $SW_OLD_LABEL -> $SW_NEW_LABEL (NOT restored; prev $(basename "$SW_PREV"))"
+  fi
+}
+
+on_signal() {
+  trap - INT TERM HUP
+  if [[ "$SWAP_ACTIVE" -eq 1 ]]; then
+    echo "[WARN] Interrupted during the switch; restoring $SW_OLD_LABEL ..." >&2
+    restore_previous
+  fi
+  exit 130
+}
+
+# Swaps $1 in for current/ and activates it. On any failure or interrupt after the swap, the new
+# tree goes to $3 (its own path for a rollback target, failed-<label> for a package) and the
+# previous tree, with the previous unit file, is restarted. Kept-tree markers and the rollback
+# target change only once the new server is confirmed.
 switch_to() {
   local incoming="$1" action="$2" park="$3"
-  local expected old_expected old_label new_label before after prev held
+  local expected before live inproc chats protocols prev
   expected="$(app_version_of "$incoming")"
-  old_expected="$(app_version_of "$CURRENT")"
-  old_label="$(label_of "$CURRENT")"
-  new_label="$(label_of "$incoming")"
+  SW_OLD_EXPECTED="$(app_version_of "$CURRENT")"
+  SW_OLD_LABEL="$(label_of "$CURRENT")"
+  SW_NEW_LABEL="$(label_of "$incoming")"
+  SW_ACTION="$action"
+  SW_PARK="$park"
 
-  held="$(in_process_terminals)"
-  [[ -z "$held" ]] || die "The server holds terminals itself (PTY daemon unavailable); a restart would end them:
-$held"
-  before="$(terminal_holders)"
-  echo "[INFO] Terminal holders before restart:"
-  printf '%s\n' "$before" | sed 's/^/         /'
+  read -r live inproc chats protocols <<<"$(census)"
+  [[ "$live" != "unanswered" ]] || die "The running server did not answer its terminal census; not restarting it blind"
+  [[ "$inproc" -eq 0 ]] || die "The server holds $inproc terminal(s) itself (PTY daemon unavailable); a restart would end them"
+  [[ "$chats" -eq 0 ]] || echo "[WARN] $chats built-in chat session(s) run inside the server and will be interrupted."
+  echo "[INFO] Terminals before restart: $live (daemon protocol $protocols)"
+  terminal_holders | sed 's/^/         /'
 
-  prev="$(fresh_path "$SERVER_ROOT/prev-$old_label")"
+  prev="$(fresh_path "$SERVER_ROOT/prev-$SW_OLD_LABEL")"
+  SW_PREV="$prev"
+  trap on_signal INT TERM HUP
+  # Final count with admission closed: nothing new may start in-process before the restart.
+  read -r live inproc chats protocols <<<"$(census 60000)"
+  [[ "$live" != "unanswered" && "$inproc" -eq 0 ]] || die "Terminal census changed before the restart; nothing switched"
+  before="$live"
   move_dir "$CURRENT" "$prev" || die "Could not move $CURRENT aside; nothing changed"
   if ! move_dir "$incoming" "$CURRENT"; then
     move_dir "$prev" "$CURRENT" || die "Could not restore $CURRENT from $prev; move it back by hand"
     die "Could not move $incoming into place; nothing changed"
   fi
-  rm -f -- "$CURRENT/.retired-at"
-  date +%s >"$prev/.retired-at"
+  SWAP_ACTIVE=1
 
   if ! activate "$expected"; then
-    echo "[ERROR] $new_label did not come up as $expected within ${READY_TIMEOUT}s." >&2
+    echo "[ERROR] $SW_NEW_LABEL did not stay ready as $expected." >&2
     journalctl --user -u "$UNIT" -n 30 --no-pager >&2 || true
-    local parked
-    parked="$(fresh_path "$park")"
-    if move_dir "$CURRENT" "$parked" && move_dir "$prev" "$CURRENT" && rm -f -- "$CURRENT/.retired-at" \
-      && restore_unit && systemctl --user restart "$UNIT" && wait_ready "$old_expected"; then
-      echo "[INFO] Put $old_label back and restarted it; the failed tree is at $parked" >&2
-      record "$action-failed $old_label -> $new_label (restored $old_label; failed tree $(basename "$parked"))"
-    else
-      echo "[ERROR] Could not bring $old_label back. current=$CURRENT prev=$prev failed=$parked unit backup=${UNIT_BACKUP:-none}" >&2
-      record "$action-failed $old_label -> $new_label (NOT restored; prev $(basename "$prev"))"
-    fi
+    restore_previous
     exit 1
   fi
-
-  after="$(terminal_holders)"
-  echo "[INFO] Terminal holders after restart:"
-  printf '%s\n' "$after" | sed 's/^/         /'
-  local holders_ok=0
-  if [[ "$(printf '%s\n' "$before" | sed 's/ children=.*//')" != "$(printf '%s\n' "$after" | sed 's/ children=.*//')" ]]; then
-    echo "[WARN] The terminal holder processes changed; terminals may have been lost." >&2
-    holders_ok=1
-  elif [[ "$before" != "$after" ]]; then
-    echo "[WARN] Terminal counts changed during the restart (closed or opened meanwhile?)."
-  fi
+  SWAP_ACTIVE=0
+  trap - INT TERM HUP
 
   local state version mode automatic pid
   read -r state version mode automatic pid <<<"$(server_status)"
+  record "$action $SW_OLD_LABEL -> $SW_NEW_LABEL (prev $(basename "$prev"))"
+  rm -f -- "$CURRENT/.retired-at"
+  date +%s >"$prev/.retired-at" || true
+  set_rollback_target "$(basename "$prev")"
+  prune_prev || true
   echo "[PASS] $UNIT ready: appVersion=$version pid=$pid installMode=$mode automatic=$automatic"
   [[ "$automatic" != "true" ]] || echo "[WARN] The server reports automatic updates; it may replace this build. Check $UNIT." >&2
-  record "$action $old_label -> $new_label (prev $(basename "$prev"))"
-  set_rollback_target "$(basename "$prev")"
-  prune_prev
-  echo "[READY] $new_label is live; '$0 rollback' returns to $(basename "$prev")"
-  return "$holders_ok"
+
+  # The new server reattaches to the daemon's sessions as it starts; give the count a moment.
+  local tries=0
+  while :; do
+    read -r live _ <<<"$(census)"
+    [[ "$live" != "unanswered" && "$live" -ge "$before" ]] && break
+    tries=$((tries + 1))
+    ((tries < 15)) || break
+    sleep 2
+  done
+  echo "[INFO] Terminals after restart: $live"
+  terminal_holders | sed 's/^/         /'
+  local back="'$0 rollback'"
+  [[ "$(version_cmp "$SW_OLD_EXPECTED" "$expected")" -ge 0 ]] || back="'$0 rollback --allow-downgrade'"
+  echo "[READY] $SW_NEW_LABEL is live; $back returns to $(basename "$prev")"
+  if [[ "$live" == "unanswered" || "$live" -lt "$before" ]]; then
+    echo "[WARN] $before terminal(s) before the restart, $live after; check that none was lost." >&2
+    return 2
+  fi
+  return 0
 }
 
 check_downgrade() {
@@ -412,8 +492,11 @@ cmd_install() {
   [[ -f "$STAGING/CUSTOM-BUILD" ]] || die "$package is not a custom build (no CUSTOM-BUILD)"
   verify_tree "$STAGING"
   if [[ "$force" -eq 0 && -f "$CURRENT/CUSTOM-BUILD" ]] && same_server_code "$CURRENT" "$STAGING"; then
-    echo "[SKIP] $(basename "$package") carries the server code already live ($(label_of "$CURRENT")); pass --force to reinstall."
-    return 0
+    if READY_TIMEOUT=5 wait_ready "$(app_version_of "$CURRENT")"; then
+      echo "[SKIP] $(basename "$package") carries the server code already live ($(label_of "$CURRENT")); pass --force to reinstall."
+      return 0
+    fi
+    echo "[INFO] $CURRENT has this code but the server is not ready; installing again."
   fi
   check_downgrade "$(app_version_of "$CURRENT")" "$(app_version_of "$STAGING")" "$allow_downgrade"
   echo "[INFO] Installing $(label_of "$STAGING") over $(label_of "$CURRENT") from $(basename "$package")"
@@ -464,6 +547,7 @@ PY
   read -r state version mode automatic pid <<<"$(server_status)" || true
   echo "Runtime     : state=${state:-?} appVersion=${version:-?} pid=${pid:-?}"
   echo "Updates     : installMode=${mode:-?} automatic=${automatic:-?}"
+  echo "Terminals   : $(census | awk '$1 == "unanswered" {print "census unanswered"; next} {print $1 " live, " $2 " in-process, " $3 " chats, daemon protocol " $4}')"
   echo "Holders     :"
   terminal_holders | sed 's/^/              /'
   echo "Rollback to : $(cat "$ROLLBACK_TARGET_FILE" 2>/dev/null || echo '(none recorded)')"
