@@ -104,8 +104,8 @@ function buildExecutableArgs(
     isCursor,
     targetIsFile
   )
-  // Cursor may reuse the last workbench; a new window preserves this workspace target.
-  return isCursor && !targetIsFile ? ['--new-window', ...targetArgs] : targetArgs
+  // Cursor may reuse the last workbench; a new window keeps this target (a WSL file URI joins it).
+  return isCursor && targetArgs[0] !== '--file-uri' ? ['--new-window', ...targetArgs] : targetArgs
 }
 
 /** A WSL file as the editors' remote URI; `--remote` alone guesses file or folder from a dot. */
