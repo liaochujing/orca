@@ -45,3 +45,22 @@ export const overflowChanges = defineFixture({
   store: { gitStatusByWorktree: { [WT]: many } },
   render: () => <Panel />
 })
+
+// Sample data shaped like a repo with a large untracked build tree beside a few real edits.
+const noisy: GitStatusEntry[] = [
+  ...Array.from({ length: 1000 }, (_, index) => ({
+    path:
+      index < 60 ? `.agents/rules/rule-${index}.md` : `src/s90_platform_v3/build/out-${index}.bin`,
+    status: 'untracked' as const,
+    area: 'untracked' as const
+  })),
+  { path: 'gate/central/main.go', status: 'modified', area: 'unstaged' },
+  { path: 'north/modbus/server.go', status: 'modified', area: 'unstaged' },
+  { path: 'docs/部署说明.md', status: 'deleted', area: 'unstaged' }
+]
+
+export const untrackedFlood = defineFixture({
+  width: 340,
+  store: { gitStatusByWorktree: { [WT]: noisy } },
+  render: () => <Panel />
+})

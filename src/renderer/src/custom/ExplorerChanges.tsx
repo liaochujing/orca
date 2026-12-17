@@ -22,6 +22,9 @@ import {
 } from './right-panel-file-actions'
 
 const MAX_ROWS = 8
+// Past this many untracked files (build output, vendored trees) they are summarized, not listed,
+// so the few tracked edits an agent made stay on top.
+const MAX_LISTED_UNTRACKED = 20
 const NO_ENTRIES: GitStatusEntry[] = []
 
 /** One row per path, as the working tree shows it: a conflict first, then unstaged over staged. */
@@ -35,9 +38,34 @@ export function changedFiles(entries: readonly GitStatusEntry[]): GitStatusEntry
       byPath.set(entry.path, entry)
     }
   }
-  return [...byPath.values()].sort((a, b) =>
-    a.path.localeCompare(b.path, undefined, { numeric: true })
+  const untracked = (entry: GitStatusEntry): number => (entry.status === 'untracked' ? 1 : 0)
+  return [...byPath.values()].sort(
+    (a, b) =>
+      untracked(a) - untracked(b) || a.path.localeCompare(b.path, undefined, { numeric: true })
   )
+}
+
+/** Tracked edits plus a few untracked files; a large untracked set becomes one summary line. */
+export function splitChanges(files: readonly GitStatusEntry[]): {
+  listed: GitStatusEntry[]
+  tracked: number
+  untracked: number
+  busiestFolder: string | null
+} {
+  const tracked = files.filter((entry) => entry.status !== 'untracked')
+  const untracked = files.length - tracked.length
+  if (untracked <= MAX_LISTED_UNTRACKED) {
+    return { listed: [...files], tracked: tracked.length, untracked, busiestFolder: null }
+  }
+  const byFolder = new Map<string, number>()
+  for (const entry of files) {
+    if (entry.status === 'untracked') {
+      const folder = entry.path.split('/').slice(0, 2).join('/')
+      byFolder.set(folder, (byFolder.get(folder) ?? 0) + 1)
+    }
+  }
+  const busiestFolder = [...byFolder.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  return { listed: tracked, tracked: tracked.length, untracked, busiestFolder }
 }
 
 function RowAction({
@@ -82,11 +110,13 @@ export function ExplorerChanges({
   const owner = fileOwnerOf(useNodeOperationOwner(undefined, worktreeId))
   const entries = useAppStoreEntry('gitStatusByWorktree', worktreeId) ?? NO_ENTRIES
   const files = useMemo(() => changedFiles(entries), [entries])
+  const { listed, tracked, untracked, busiestFolder } = useMemo(() => splitChanges(files), [files])
   if (!worktreeId || !worktreePath || files.length === 0) {
     return null
   }
   const vsCode = vsCodeAvailability(owner, worktreeId, t)
-  const shown = files.slice(0, MAX_ROWS)
+  const shown = listed.slice(0, MAX_ROWS)
+  const openChanges = (): void => appStoreActions.setRightSidebarTab('source-control')
   return (
     <div data-explorer-changes="" className="shrink-0 border-b border-sidebar-border pb-1">
       <button
@@ -97,8 +127,13 @@ export function ExplorerChanges({
       >
         <ChevronRight className={cn('size-3 transition-transform', !collapsed && 'rotate-90')} />
         <span>
-          {copy('sessionChanges')} · {files.length}
+          {copy('sessionChanges')} · {busiestFolder === null ? files.length : tracked}
         </span>
+        {busiestFolder === null ? null : (
+          <span className="font-normal text-muted-foreground/70">
+            · {copy('untracked')} {untracked}
+          </span>
+        )}
       </button>
       {collapsed ? null : (
         <div role="list">
@@ -155,15 +190,30 @@ export function ExplorerChanges({
               </div>
             )
           })}
-          {files.length > MAX_ROWS ? (
+          {listed.length > MAX_ROWS ? (
             <button
               type="button"
               className="h-[22px] w-full px-3 text-left text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              onClick={() => appStoreActions.setRightSidebarTab('source-control')}
+              onClick={openChanges}
             >
-              {copy('allPrefix')} {files.length} {copy('allSuffix')}
+              {copy('allPrefix')} {listed.length} {copy('allSuffix')}
             </button>
           ) : null}
+          {busiestFolder === null ? null : (
+            <button
+              type="button"
+              title={busiestFolder}
+              className="flex h-[22px] w-full min-w-0 items-center gap-1 px-3 text-left text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              onClick={openChanges}
+            >
+              <span className="shrink-0">
+                {copy('untrackedSummary')} {untracked} {copy('untrackedFiles')}
+              </span>
+              <span className="min-w-0 truncate">
+                {copy('mostIn')} {busiestFolder} →
+              </span>
+            </button>
+          )}
         </div>
       )}
     </div>

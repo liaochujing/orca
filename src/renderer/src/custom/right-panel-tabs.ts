@@ -12,11 +12,12 @@ const STRIP_TAB_IDS: readonly ActiveRightSidebarTab[] = ['explorer', 'source-con
 const NO_COMPACT = new Set<ActiveRightSidebarTab>()
 
 /** One row per changed path: a path staged and also edited counts once, as Source Control lists it. */
+/** Tracked edits only: a tree full of untracked build output would otherwise read as 1000 changes. */
 export function countChangedPaths(entries: readonly GitStatusEntry[] | undefined): number {
   if (!entries?.length) {
     return 0
   }
-  return new Set(entries.map((entry) => entry.path)).size
+  return new Set(entries.filter((e) => e.status !== 'untracked').map((e) => e.path)).size
 }
 
 /**
