@@ -1,4 +1,3 @@
-import { markDeskInput } from '@/custom/idle-input'
 // Slash-command feedback and transcript boundaries stay separate from optimistic user-send pruning.
 
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
@@ -41,9 +40,6 @@ export function appendCommandMarkerCache(
   sentAt = Date.now(),
   output?: string
 ): NativeChatCommandMarker[] {
-  if (command.trim() === '/clear') {
-    markDeskInput(scope.paneKey, sentAt)
-  }
   commandMarkerCounter += 1
   const key = commandMarkerScopeKey(scope)
   // Cache feedback across native/TUI remounts because slash commands create no transcript turn.

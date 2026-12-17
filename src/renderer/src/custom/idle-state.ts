@@ -42,3 +42,34 @@ export function noInputSinceOpenOrClear(lastInput: number | null, clearedAt?: nu
   // A second check compares the exact host timestamp captured after the command.
   return typeof lastInput === 'number' && Math.abs(lastInput - clearedAt) <= 2000
 }
+
+/** Only a proven idle shell may close automatically: no children cannot show work inside the shell or behind wsl.exe. */
+// The fields of a terminal process inspection that this decision reads.
+type ProcessProof = {
+  foregroundProcess: string | null
+  verdict?: 'unverifiable'
+  childProcessEvidence?: string
+  runningWork?: string
+  idleShellProven?: boolean
+}
+
+export function processAllowsClose(
+  process: ProcessProof,
+  automatic: boolean,
+  agent: string | undefined
+): boolean {
+  if (
+    process.verdict === 'unverifiable' ||
+    process.childProcessEvidence === 'unverifiable' ||
+    process.runningWork === 'unverifiable' ||
+    process.runningWork === 'running'
+  ) {
+    return false
+  }
+  if (process.idleShellProven) {
+    return true
+  }
+  // A live CLI at its prompt still has a child process. Only an explicit batch may retire it.
+  const foreground = process.foregroundProcess?.toLowerCase().replace(/\.exe$/, '')
+  return !automatic && !!agent && !!foreground && foreground === agent.toLowerCase()
+}

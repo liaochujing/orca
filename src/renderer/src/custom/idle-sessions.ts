@@ -14,7 +14,7 @@ import type { RuntimeMobileSessionTabCloseResult } from '../../../shared/remote-
 import type { IdleSession } from '../../../shared/window-ownership/desktop-tools'
 import { desktopLiteAvailable } from './desktop-lite'
 import { candidate, type Candidate } from './idle-candidates'
-import { noInputSinceOpenOrClear } from './idle-state'
+import { noInputSinceOpenOrClear, processAllowsClose } from './idle-state'
 import { deskPanelOpen } from './DeskPanel'
 
 const closing = new Set<string>()
@@ -93,27 +93,7 @@ async function safeProcess(c: Candidate, automatic: boolean) {
     return false
   }
   const process = await inspectRuntimeTerminalProcess(c.pty, { scanChildProcesses: true })
-  if (
-    process.verdict === 'unverifiable' ||
-    process.childProcessEvidence === 'unverifiable' ||
-    process.runningWork === 'unverifiable'
-  ) {
-    return false
-  }
-  if (
-    process.idleShellProven ||
-    process.runningWork === 'idle' ||
-    (process.runningWork !== 'running' && process.childProcessEvidence === 'no-children')
-  ) {
-    return true
-  }
-  // A live CLI at its prompt still has a child process. Only an explicit batch may retire it.
-  return (
-    !automatic &&
-    !!c.agent &&
-    !!process.foregroundProcess &&
-    process.foregroundProcess.toLowerCase().replace(/\.exe$/, '') === c.agent.toLowerCase()
-  )
+  return processAllowsClose(process, automatic, c.agent)
 }
 
 export async function closeIdle(
@@ -215,17 +195,33 @@ export async function closeIdle(
   }
 }
 
+// A refused automatic close is not retried until its identity changes or the pause ends.
+const refused = new Map<string, number>()
+const REFUSED_PAUSE_MS = 15 * 60_000
+
 export async function closeBackgroundIdle(enabled: () => boolean) {
   if (deskPanelOpen()) {
     return
+  }
+  const now = Date.now()
+  for (const [identity, until] of refused) {
+    if (until <= now) {
+      refused.delete(identity)
+    }
   }
   for (const c of candidates()) {
     if (!enabled() || deskPanelOpen()) {
       return
     }
-    if (c.item.visible || (c.item.kind === 'agent-session' && c.environment)) {
+    if (
+      c.item.visible ||
+      (c.item.kind === 'agent-session' && c.environment) ||
+      refused.has(c.item.identity)
+    ) {
       continue
     }
-    await closeIdle(c.item, true, enabled).catch(() => false)
+    if (!(await closeIdle(c.item, true, enabled).catch(() => false)) && enabled()) {
+      refused.set(c.item.identity, Date.now() + REFUSED_PAUSE_MS)
+    }
   }
 }

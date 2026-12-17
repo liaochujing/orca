@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { idleStart, noInputSinceOpenOrClear, readClearInput } from './idle-state'
+import {
+  idleStart,
+  noInputSinceOpenOrClear,
+  processAllowsClose,
+  readClearInput
+} from './idle-state'
 
 it('never ages ordinary input into a new or cleared session', () => {
   expect(idleStart(1000, undefined, 900999)).toBeNull()
@@ -27,4 +32,33 @@ it('requires the entire submitted command, even when input arrives in chunks', (
   expect(submitted('/clear all\r')).toBe(false)
   expect(submitted('/clear\rnew input')).toBe(false)
   expect(submitted('/clear\r', '新问题')).toBe(false)
+})
+
+it('closes only a proven idle shell, never on a bare no-children read', () => {
+  const host = { foregroundProcess: 'pwsh.exe' as string | null }
+  // Windows shells and wsl.exe can hold work no child census shows.
+  expect(
+    processAllowsClose({ ...host, childProcessEvidence: 'no-children' }, true, undefined)
+  ).toBe(false)
+  expect(
+    processAllowsClose({ ...host, childProcessEvidence: 'no-children' }, false, undefined)
+  ).toBe(false)
+  expect(
+    processAllowsClose(
+      { ...host, childProcessEvidence: 'no-children', idleShellProven: true },
+      true,
+      undefined
+    )
+  ).toBe(true)
+  expect(
+    processAllowsClose({ ...host, idleShellProven: true, runningWork: 'running' }, false, undefined)
+  ).toBe(false)
+  expect(
+    processAllowsClose({ foregroundProcess: null, verdict: 'unverifiable' }, false, 'claude')
+  ).toBe(false)
+  // An agent CLI at its prompt is retired only by an explicit batch.
+  const cli = { foregroundProcess: 'claude.exe', childProcessEvidence: 'children' as const }
+  expect(processAllowsClose(cli, false, 'claude')).toBe(true)
+  expect(processAllowsClose(cli, true, 'claude')).toBe(false)
+  expect(processAllowsClose(cli, false, 'codex')).toBe(false)
 })
