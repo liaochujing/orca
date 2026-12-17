@@ -11,6 +11,7 @@
 #   check [options]            Sync then run typechecks (--tc node|web|cli|all) and/or --changed
 #   test <vitest args...>      Sync then run ORCA_BACKGROUND_LAUNCH=1 pnpm test (--maxWorkers=4)
 #   package [build options]    Sync, build full Windows ZIP on remote NVMe, verify & pull back
+#   clean [options]            Prune stale build temp dirs & old official base caches
 #   exec <command...>          Sync then run arbitrary command in remote repo with full PATH
 #   status                     Read-only summary of remote CPU/RAM/disk, toolchain, HEAD, & cache
 #
@@ -41,7 +42,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,20p' "$0"
+      sed -n '2,21p' "$0"
       exit 0
       ;;
     *)
@@ -654,6 +655,8 @@ cmd_package() {
   local official_installer=""
   local refresh_base=0
   local keep_installer=0
+  local keep_base_versions=""
+  local keep_old_packages=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -666,6 +669,8 @@ cmd_package() {
       --official-installer) official_installer="$2"; shift 2 ;;
       --refresh-base) refresh_base=1; shift ;;
       --keep-installer) keep_installer=1; shift ;;
+      --keep-base-versions) keep_base_versions="$2"; shift 2 ;;
+      --keep-old-packages) keep_old_packages=1; shift ;;
       *)
         echo "[ERROR] Unsupported remote package option: $1" >&2
         exit 1
@@ -757,6 +762,7 @@ cmd_package() {
   [[ "$full_js" -eq 1 ]] && r_flags+=("--full-js")
   [[ "$refresh_base" -eq 1 ]] && r_flags+=("--refresh-base")
   [[ "$keep_installer" -eq 1 ]] && r_flags+=("--keep-installer")
+  [[ -n "$keep_base_versions" ]] && r_flags+=("--keep-base-versions" "$keep_base_versions")
   [[ -n "$base_cache_dir" ]] && r_flags+=("--base-cache-dir" "$base_cache_dir")
 
   local r_flags_quoted
@@ -768,6 +774,9 @@ cmd_package() {
   echo "[INFO] Running Windows custom build & full packager on ${REMOTE_HOST} NVMe ..."
   run_remote_script "
     cd \"\$REMOTE_REPO\"
+    if [[ -d .tmp/remote-win-out ]]; then
+      find .tmp/remote-win-out -mindepth 1 -maxdepth 1 -type d -name 'pkg-*' -mmin +60 -exec rm -rf -- {} + 2>/dev/null || true
+    fi
     rm -rf $(printf '%q' "$remote_out_rel")
     mkdir -p $(printf '%q' "$remote_out_rel")
     ./scripts/custom/build-win-patch.sh $r_flags_quoted
@@ -789,6 +798,7 @@ cmd_package() {
   local temp_pull_dir=""
   if [[ -z "$pull_dir" ]]; then
     temp_pull_dir="$(mktemp -d)"
+    LOCAL_CLEANUP_PATHS+=("$temp_pull_dir")
     pull_dir="$temp_pull_dir"
   else
     mkdir -p "$pull_dir"
@@ -796,6 +806,7 @@ cmd_package() {
 
   local part_zip="${pull_dir}/.${zip_name}.part-$$"
   local part_sha="${pull_dir}/.${zip_name}.sha256.part-$$"
+  LOCAL_CLEANUP_PATHS+=("$part_zip" "$part_sha")
   rm -f "$part_zip" "$part_sha"
 
   echo "[INFO] Pulling ${zip_name} from ${REMOTE_HOST} -> ${pull_dir} ..."
@@ -843,7 +854,86 @@ PY
   if [[ -n "$temp_pull_dir" ]]; then
     rm -rf "$temp_pull_dir"
   else
+    if [[ "$keep_old_packages" -eq 0 ]]; then
+      local prune_args=(--prune-updates --dest-dir "$pull_dir" --current-zip "$final_zip")
+      [[ -n "$stage_dir" ]] && prune_args+=(--stage-dir "$stage_dir")
+      python3 -B "$REPO_ROOT/scripts/custom/portable_win_patch.py" "${prune_args[@]}"
+    fi
     echo "[READY] Verified full Windows package pulled to: $(cd "$pull_dir" && pwd)/${zip_name}"
+  fi
+}
+
+cmd_clean() {
+  local keep_base_versions=""
+  local clean_local_cache=0
+  local clean_local_tmp=0
+  local stale_age=3600
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --keep-base-versions) keep_base_versions="$2"; shift 2 ;;
+      --local-cache) clean_local_cache=1; shift ;;
+      --local-tmp) clean_local_tmp=1; shift ;;
+      --force) stale_age=0; shift ;;
+      *)
+        echo "[ERROR] Unknown clean option: $1 (use --keep-base-versions N, --local-cache, --local-tmp, --force)" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  local pkg_ver
+  pkg_ver="$(read_local_pkg_version)"
+  local remote_prune_args=(--prune-only --version "$pkg_ver" --stale-age "$stale_age")
+  [[ -n "$keep_base_versions" ]] && remote_prune_args+=(--keep-base-versions "$keep_base_versions")
+  local remote_prune_quoted
+  remote_prune_quoted="$(printf '%q ' "${remote_prune_args[@]}")"
+  local remote_mmin=""
+  [[ "$stale_age" -gt 0 ]] && remote_mmin="-mmin +$((stale_age / 60))"
+
+  echo "[INFO] Cleaning stale build artifacts on ${REMOTE_HOST} ..."
+  run_remote_script "
+    cd \"\$REMOTE_REPO\"
+    if [[ -d .tmp/remote-win-out ]]; then
+      find .tmp/remote-win-out -mindepth 1 -maxdepth 1 -type d -name 'pkg-*' $remote_mmin -exec rm -rf -- {} + 2>/dev/null || true
+    fi
+    rm -f .tmp/sync.bundle .tmp/.wsl-del.list0
+    rm -rf \"\$HOME/.cache/orca-bootstrap\"
+  "
+  ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "python3 -B - $remote_prune_quoted" \
+    < "$REPO_ROOT/scripts/custom/official_win_base.py"
+
+  if [[ -d "/mnt/d/Orca/Updates" ]]; then
+    python3 -B - "/mnt/d/Orca/Updates" "$stale_age" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("scripts/custom").resolve()))
+from portable_win_patch import sweep_stale_partial_files
+sweep_stale_partial_files(Path(sys.argv[1]), max_age_seconds=int(sys.argv[2]))
+PY
+  fi
+
+  if [[ "$clean_local_tmp" -eq 1 && -d "$REPO_ROOT/.tmp" ]]; then
+    rm -rf "$REPO_ROOT/.tmp"
+    echo "[CLEAN] Removed local $REPO_ROOT/.tmp"
+  elif [[ -d "$REPO_ROOT/.tmp/updates" ]]; then
+    rm -rf "$REPO_ROOT/.tmp/updates"
+    echo "[CLEAN] Removed local $REPO_ROOT/.tmp/updates"
+  fi
+
+  if [[ "$clean_local_cache" -eq 1 ]]; then
+    if [[ -d "$HOME/.cache/orca-custom-win-base" ]]; then
+      rm -rf "$HOME/.cache/orca-custom-win-base"
+      echo "[CLEAN] Removed local $HOME/.cache/orca-custom-win-base"
+    fi
+    if [[ -d "$REPO_ROOT/out" ]]; then
+      rm -rf "$REPO_ROOT/out"
+      echo "[CLEAN] Removed local $REPO_ROOT/out"
+    fi
+  elif [[ -d "$HOME/.cache/orca-custom-win-base" ]]; then
+    local local_prune_args=(--prune-only --version "$pkg_ver" --stale-age "$stale_age")
+    [[ -n "$keep_base_versions" ]] && local_prune_args+=(--keep-base-versions "$keep_base_versions")
+    python3 -B "$REPO_ROOT/scripts/custom/official_win_base.py" "${local_prune_args[@]}"
   fi
 }
 
@@ -912,11 +1002,12 @@ case "$SUBCOMMAND" in
   check) cmd_check "$@" ;;
   test) cmd_test "$@" ;;
   package) cmd_package "$@" ;;
+  clean) cmd_clean "$@" ;;
   exec) cmd_exec "$@" ;;
   status) cmd_status "$@" ;;
   *)
     echo "[ERROR] Unknown subcommand: $SUBCOMMAND" >&2
-    sed -n '2,20p' "$0" >&2
+    sed -n '2,21p' "$0" >&2
     exit 1
     ;;
 esac

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -89,7 +92,7 @@ def build_full_guide_text(version: str) -> str:
      .\\apply-patch.bat --check
    - 手动指定安装目录：
      powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\\update.ps1" -Action Apply -InstallDir "D:\\Orca\\App"
-7. 自动清理：若将 ZIP 和解压目录放在 Orca 安装根目录下的 Updates 文件夹中，安装成功后会自动清理可核对的更早定制 ZIP、对应 .sha256 与干净解压目录，保留当前更新包、回滚备份、官方安装程序以及含有自定义文件的目录。"""
+7. 自动清理：若将 ZIP 和解压目录放在 Orca 安装根目录下的 Updates 文件夹中，安装成功后会自动清理可核对的更早定制 ZIP、对应 .sha256、干净解压目录、已失效的旧 _before-app-* 备份及遗留局部补丁目录，保留当前更新包与对应回滚备份、官方安装程序以及含有自定义文件的目录。"""
 
 
 def create_zip_archive(src_dir: Path, zip_path: Path) -> None:
@@ -293,3 +296,228 @@ def package_full_update(
             )
 
         return output_zip
+
+
+_CUSTOM_ZIP_RE = re.compile(r"^Orca-Windows-(\d+\.\d+\.\d+)-custom-([a-f0-9]{10})\.zip$")
+_ARCHIVE_HASH_RE = re.compile(r"(?m)^\$archiveHash = '([0-9a-f]{64})'\r?$")
+_BUILT_AT_RE = re.compile(r"(?m)^\$builtAt = (\d+)\r?$")
+_PAYLOAD_HASH_RE = re.compile(r"(?m)^\$payloadHash = '([0-9a-f]{64})'\r?$")
+_STALE_PART_RE = re.compile(r"^\.Orca-Windows-.*\.(?:part|tmp)-")
+_REQUIRED_ZIP_ENTRIES = frozenset(
+    ("update.ps1", "apply-patch.bat", "rollback-patch.bat", "payload.zip", "使用说明.txt")
+)
+_ALLOWED_ZIP_ENTRIES = _REQUIRED_ZIP_ENTRIES | frozenset(("Orca-Guide.html",))
+
+
+def _semver_tuple(tag: str) -> tuple[int, int, int]:
+    major, minor, patch = tag.split(".")
+    return int(major), int(minor), int(patch)
+
+
+def _inspect_custom_package(zip_path: Path, *, hash_entries: bool = True) -> dict | None:
+    if zip_path.is_symlink() or not zip_path.is_file():
+        return None
+    m = _CUSTOM_ZIP_RE.fullmatch(zip_path.name)
+    if not m:
+        return None
+    tag, pkg_id = m.group(1), m.group(2)
+
+    checksum_path = zip_path.with_suffix(".zip.sha256")
+    verified_checksum: Path | None = None
+    if checksum_path.exists() or checksum_path.is_symlink():
+        if checksum_path.is_symlink() or not checksum_path.is_file():
+            return None
+        try:
+            if checksum_path.stat().st_size > 512:
+                return None
+            raw = checksum_path.read_text(encoding="ascii", errors="strict").strip()
+        except (OSError, UnicodeDecodeError):
+            return None
+        parts = raw.split("  ", 1)
+        if len(parts) != 2 or parts[1] != zip_path.name:
+            return None
+        if parts[0].lower() != sha256(zip_path).lower():
+            return None
+        verified_checksum = checksum_path
+
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            infos = zf.infolist()
+            if len(infos) not in (5, 6):
+                return None
+            names = [info.filename for info in infos]
+            if len(set(names)) != len(names):
+                return None
+            if not _REQUIRED_ZIP_ENTRIES.issubset(names) or not set(names).issubset(_ALLOWED_ZIP_ENTRIES):
+                return None
+            script_info = zf.getinfo("update.ps1")
+            if script_info.file_size > 256 * 1024:
+                return None
+            body = zf.read(script_info).decode("utf-8-sig", errors="strict")
+            if "function Switch-OrcaBundle(" not in body or f"$version = '{tag}'" not in body:
+                return None
+            arch_m = _ARCHIVE_HASH_RE.search(body)
+            if not arch_m or not arch_m.group(1).startswith(pkg_id):
+                return None
+            built_m = _BUILT_AT_RE.search(body)
+            if "$builtAt = " in body and not built_m:
+                return None
+            built_at = int(built_m.group(1)) if built_m else 0
+            payload_m = _PAYLOAD_HASH_RE.search(body)
+            if not payload_m:
+                return None
+            declared_payload_hash = payload_m.group(1).lower()
+
+            entry_hashes: dict[str, str] = {}
+            if hash_entries:
+                for info in infos:
+                    if info.file_size > 1024 * 1024 * 1024:
+                        return None
+                    digest = hashlib.sha256()
+                    with zf.open(info, "r") as stream:
+                        while chunk := stream.read(4 * 1024 * 1024):
+                            digest.update(chunk)
+                    entry_hashes[info.filename] = digest.hexdigest().lower()
+                if entry_hashes.get("payload.zip") != declared_payload_hash:
+                    return None
+    except (OSError, zipfile.BadZipFile, KeyError, UnicodeDecodeError, ValueError):
+        return None
+
+    return {
+        "tag": tag,
+        "semver": _semver_tuple(tag),
+        "id": pkg_id,
+        "archive_hash": arch_m.group(1).lower(),
+        "built_at": built_at,
+        "checksum_path": verified_checksum,
+        "entry_hashes": entry_hashes,
+    }
+
+
+def _is_clean_extraction(folder: Path, entry_hashes: dict[str, str]) -> bool:
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+    try:
+        children = list(folder.iterdir())
+    except OSError:
+        return False
+    if len(children) != len(entry_hashes):
+        return False
+    for child in children:
+        if child.is_symlink() or not child.is_file():
+            return False
+        expected = entry_hashes.get(child.name)
+        if expected is None or sha256(child).lower() != expected:
+            return False
+    return True
+
+
+def sweep_stale_partial_files(dest_dir: Path, max_age_seconds: int = 3600) -> list[str]:
+    """Remove interrupted `.Orca-Windows-*.part-*` / `.tmp-*` files left by killed runs."""
+    if not dest_dir.is_dir() or dest_dir.is_symlink():
+        return []
+    cutoff = time.time() - max_age_seconds
+    removed: list[str] = []
+    for entry in dest_dir.iterdir():
+        if entry.is_symlink() or not entry.is_file() or not _STALE_PART_RE.match(entry.name):
+            continue
+        try:
+            if max_age_seconds > 0 and entry.stat().st_mtime >= cutoff:
+                continue
+            entry.unlink()
+            removed.append(entry.name)
+            print(f"[CLEAN] Removed stale partial artifact: {entry}")
+        except OSError:
+            pass
+    return removed
+
+
+def prune_superseded_updates(
+    dest_dir: Path,
+    current_zip: Path,
+    current_stage_dir: Path | None = None,
+) -> list[str]:
+    """
+    Prune superseded uninstalled custom drafts inside `<OrcaRoot>/Updates`.
+    Always preserves:
+      - `current_zip` (and `current_stage_dir`)
+      - the currently installed package (matched by live `../App/resources/app.asar` SHA-256)
+      - any newer package, official setup `.exe`, symlinks, or folders with extra files.
+    """
+    dest = dest_dir.expanduser().resolve()
+    sweep_stale_partial_files(dest)
+
+    if dest.is_symlink() or not dest.is_dir() or dest.name != "Updates":
+        return []
+    orca_root = dest.parent
+    live_asar = orca_root / "App" / "resources" / "app.asar"
+    if orca_root.is_symlink() or (orca_root / "App").is_symlink() or not live_asar.is_file():
+        return []
+
+    cur_zip_resolved = current_zip.expanduser().resolve()
+    cur_meta = _inspect_custom_package(cur_zip_resolved, hash_entries=False)
+    if cur_meta is None:
+        return []
+
+    live_id = sha256(live_asar).lower()[:10]
+    protected_ids = {cur_meta["id"], live_id}
+    cur_stage_resolved = current_stage_dir.expanduser().resolve() if current_stage_dir is not None else None
+
+    removed: list[str] = []
+    for cand in sorted(dest.glob("Orca-Windows-*-custom-*.zip")):
+        try:
+            if cand.is_symlink() or cand.resolve() == cur_zip_resolved:
+                continue
+            m = _CUSTOM_ZIP_RE.fullmatch(cand.name)
+            if not m or m.group(2) in protected_ids:
+                continue
+            old = _inspect_custom_package(cand, hash_entries=True)
+            if old is None:
+                continue
+            if old["semver"] > cur_meta["semver"]:
+                continue
+            if old["semver"] == cur_meta["semver"] and old["built_at"] >= cur_meta["built_at"]:
+                continue
+
+            tag_re = re.compile(rf"^{re.escape(old['tag'])}(-[a-zA-Z0-9._-]+)?$")
+            for folder in sorted(dest.iterdir()):
+                if not folder.is_dir() or folder.is_symlink():
+                    continue
+                if cur_stage_resolved is not None and folder.resolve() == cur_stage_resolved:
+                    continue
+                if folder.name != cand.stem and not tag_re.fullmatch(folder.name):
+                    continue
+                if not _is_clean_extraction(folder, old["entry_hashes"]):
+                    continue
+                for fname in old["entry_hashes"]:
+                    (folder / fname).unlink()
+                folder.rmdir()
+                removed.append(folder.name)
+                print(f"[CLEAN] Pruned superseded uninstalled stage dir: {folder}")
+
+            cand.unlink()
+            removed.append(cand.name)
+            if old["checksum_path"] is not None:
+                old["checksum_path"].unlink(missing_ok=True)
+                removed.append(old["checksum_path"].name)
+            print(f"[CLEAN] Pruned superseded uninstalled update ZIP: {cand}")
+        except OSError as exc:
+            print(f"[WARN] Skipped pruning {cand.name}: {exc}", file=sys.stderr)
+
+    return removed
+
+
+def _cli() -> int:
+    ap = argparse.ArgumentParser(description="Portable Windows Orca update package maintenance helpers.")
+    ap.add_argument("--prune-updates", action="store_true", help="Prune superseded uninstalled drafts in Updates dir")
+    ap.add_argument("--dest-dir", type=Path, required=True, help="Updates directory containing custom ZIPs")
+    ap.add_argument("--current-zip", type=Path, required=True, help="Newly built custom ZIP to protect")
+    ap.add_argument("--stage-dir", type=Path, help="Newly staged unpacked folder to protect")
+    args = ap.parse_args()
+    if args.prune_updates:
+        prune_superseded_updates(args.dest_dir, args.current_zip, args.stage_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

@@ -425,9 +425,12 @@ git push --force-with-lease origin custom
 
 # 7. 远端构建并回传完整 Windows 更新包（build-win-patch.sh 在 WSL 上默认自动调用此入口）
 ./scripts/custom/remote-5090.sh package --portable-dir /mnt/d/Orca/Updates --stage-dir /mnt/d/Orca/Updates/1.4.312-Custom
+
+# 8. 手动清扫 5090 与本机残留临时文件及旧版基线缓存（按需加 --local-cache / --local-tmp / --force）
+./scripts/custom/remote-5090.sh clean
 ```
 
-- **缓存与回传机制**：官方 Windows 二进制基线缓存（`~/.cache/orca-custom-win-base/<ver>/`）长期保留在 `5090` 的 NVMe 上，每版仅下载一次，节省本机 WSL 磁盘与下载耗时；远端在 NVMe 上完成 `electron-vite` 编译与 7-Zip 压缩后，仅把最终 `.zip` + `.zip.sha256` 经 `.part` 临时文件拉回本机 `D:\Orca\Updates\`（默认 `/mnt/d/Orca/Updates`），本机 `sha256sum -c` 校验通过后再原子改名（指定 `--stage-dir` 时在本地解压就绪目录），绝不触碰运行中的 `D:\Orca\App\`。
+- **缓存、回传与自动收口**：官方 Windows 二进制基线缓存（`~/.cache/orca-custom-win-base/<ver>/`）保存在 `5090` 的 NVMe 上，每版仅下载一次，默认自动仅保留当前版本与最近 1 个旧版本（共 2 个版本，可通过 `--keep-base-versions N` 或 `ORCA_WIN_BASE_KEEP` 调整），每次命中或刷新都会顺手清扫超过 1 小时的中断残留（`.extracting-*` / `.asar-repack-*` / `.pkg-work-*` / `downloads/*.part`）；远端打包中转目录 `.tmp/remote-win-out/<run_id>` 与本地 `.part` 传输文件均在退出时自动删除，并在下次打包时兜底清扫超时的孤儿残留；拉回 `D:\Orca\Updates\` 并校验通过后，还会自动清掉更早且**未安装**的草稿定制包（始终保留本次新包、当前 `App/resources/app.asar` 对应的现役回滚包与官方 `.exe`，传 `--keep-old-packages` 可关闭）。同时不要把手工验证脚本或打包产物长期遗留在仓库 `.tmp/` 中。
 - **主机与路径覆写**：可通过前置参数 `--host HOST` / `--remote-repo PATH` 或环境变量 `ORCA_REMOTE_HOST`（默认 `5090`）、`ORCA_REMOTE_REPO`（默认 `~/code/custom_tool/orca`）覆写；本地 `build-win-patch.sh` 在 WSL 检测到 `ssh 5090` 可解析且未传 `--local` / `--win-resources` 时自动卸载至 `5090`，仅在需要强制本机编译时传 `--local` 或 `ORCA_BUILD_LOCAL=1`。
 
 ---
@@ -465,6 +468,7 @@ git push --force-with-lease origin custom
    - `--portable-dir DIR` / `--no-portable`：指定 ZIP + `.sha256` 输出目录（默认 `/mnt/d/Orca/Updates`）或跳过 ZIP；
    - `--stage-dir DIR`：额外生成可直接双击的解压安装目录；
    - `--base-cache-dir DIR` / `--refresh-base` / `--official-installer FILE` / `--keep-installer`：覆盖官方基线缓存路径、强制刷新缓存、复用本机已有官方安装包或保留安装包；
+   - `--keep-base-versions N` / `--keep-old-packages`：控制官方基线缓存保留版本数（默认 `2`，`0` 为不自动裁剪），或保留 `Updates` 中更早的未安装草稿包；
    - `--win-resources DIR`：保留的旧版同版本局部补丁模式（直接写入 `resources/_patch-<ver>/`，禁止与 `--portable-dir` / `--stage-dir` 混用）。
 3. **应用更新（在 Windows 侧执行）**：
    - 双击解压目录中的 `apply-patch.bat`；
@@ -485,7 +489,7 @@ Windows 脚本由 `scripts/custom/portable-update.ps1` 与 `scripts/custom/porta
 **发布与清理** · 两台电脑都使用 Orca 安装根目录下的 `Updates` 存放通用 ZIP、同名 `.sha256` 和解压目录。解压目录命名为 `<版本>`、`<版本>-<修订名>`（如 `1.4.312-CaptionFix`）或与 ZIP 主文件名相同。每次发布新修订时使用独立目录，旧包留到安装成功后再清理，不要手工覆盖还在使用的回滚入口。
 
 - 打包器将构建时间和 `scripts/custom/portable-cleanup.ps1` 嵌入 `update.ps1`。优先按版本号比较，相同版本按构建时间比较，同时兼容旧版局部包与新版完整包格式。
-- 安装成功后只检查当前更新目录里的定制 ZIP。校验文件存在时需与 ZIP 匹配，解压目录里的所有文件都与该旧包一致才清理；保留无法核对的目录、链接、混有其他文件的目录，以及当前包、更新的包和官方 `orca-windows-setup*.exe`。检查、回滚和安装失败均不触发清理。
+- 安装成功后只检查当前更新目录里的定制 ZIP。校验文件存在时需与 ZIP 匹配，解压目录里的所有文件都与该旧包一致才清理；同时清扫 `Updates` 中超过 1 小时的中断 `.part`/`.tmp` 文件、`App` 同级超时残留的 `_orca-tmp-*`、已无对应更新包入口的失效旧 `_before-app-*` 完整备份（始终保留当前更新包的回滚备份），以及旧版局部补丁遗留在 `App\resources\` 内的 `_before-*` / `_backup-*` / `_patch-*` 目录。保留无法核对的目录、链接、混有其他文件的目录，以及当前包、更新的包和官方 `orca-windows-setup*.exe`。检查、回滚和安装失败均不触发清理。
 - 当前更新包已安装时，可在对应目录用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\update.ps1" -Action Clean` 单独清理（不关闭或重启客户端）。
 
 <!-- portable-guide -->
@@ -505,7 +509,7 @@ Orca Windows 完整定制更新包 · `<ver>`
 
 两个批处理入口仅在本次更新进程使用 `RemoteSigned`，无需修改电脑的长期执行策略。如果 Orca 提示保存文件，请在窗口内处理；若缩到托盘或无法确认主窗口，请从托盘退出。脚本最多等 60 秒，超时即停止，绝不强制结束进程。
 
-若将 ZIP 和解压目录放在 Orca 安装根目录下的 `Updates` 中，安装成功后将自动清理可核对的更早定制 ZIP、对应 `.sha256` 和干净解压目录，保留当前更新包、回滚备份、官方安装程序以及含有自定义文件的目录。本包只更新 Windows 应用程序文件，保留现有 WSL 服务、Tailscale 和配对信息。
+若将 ZIP 和解压目录放在 Orca 安装根目录下的 `Updates` 中，安装成功后将自动清理可核对的更早定制 ZIP、对应 `.sha256`、干净解压目录、已失效的旧 `_before-app-*` 备份及遗留局部补丁目录，保留当前更新包与对应回滚备份、官方安装程序以及含有自定义文件的目录。本包只更新 Windows 应用程序文件，保留现有 WSL 服务、Tailscale 和配对信息。
 
 <!-- portable-guide -->
 

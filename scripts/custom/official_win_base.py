@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -37,6 +38,9 @@ from pathlib import Path
 UPSTREAM_REPO = "stablyai/orca"
 DEFAULT_CACHE_ROOT = Path.home() / ".cache" / "orca-custom-win-base"
 MANIFEST_SCHEMA_VERSION = 1
+DEFAULT_KEEP_BASE_VERSIONS = 2
+STALE_WORKDIR_AGE_SECONDS = 3600
+STALE_WORK_PREFIXES = (".extracting-", ".asar-repack-", ".pkg-work-")
 
 
 def file_hashes(path: Path, need_sha512: bool = False) -> tuple[int, str, str | None]:
@@ -91,6 +95,134 @@ def resolve_cache_root(explicit_dir: Path | None = None) -> Path:
     if env_dir:
         return Path(env_dir).expanduser().resolve()
     return DEFAULT_CACHE_ROOT.resolve()
+
+
+def resolve_keep_base_versions(explicit: int | None = None) -> int:
+    if explicit is not None:
+        return max(0, int(explicit))
+    raw = os.environ.get("ORCA_WIN_BASE_KEEP", "").strip()
+    if raw:
+        try:
+            return max(0, int(raw))
+        except ValueError:
+            pass
+    return DEFAULT_KEEP_BASE_VERSIONS
+
+
+def parse_semver_key(name: str) -> tuple[int, int, int] | None:
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", name)
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2)), int(m.group(3))
+
+
+def cleanup_stale_cache_workdirs(
+    cache_root: Path,
+    max_age_seconds: int = STALE_WORKDIR_AGE_SECONDS,
+) -> list[str]:
+    """Sweep interrupted `.extracting-*` / `.asar-repack-*` / `.pkg-work-*` dirs and stale `.part` downloads."""
+    if not cache_root.is_dir() or cache_root.is_symlink():
+        return []
+    cutoff = time.time() - max_age_seconds
+    removed: list[str] = []
+
+    def is_stale(path: Path) -> bool:
+        if max_age_seconds <= 0:
+            return True
+        try:
+            return path.stat().st_mtime < cutoff
+        except OSError:
+            return False
+
+    scan_dirs = [cache_root]
+    for child in cache_root.iterdir():
+        if child.is_dir() and not child.is_symlink() and parse_semver_key(child.name) is not None:
+            scan_dirs.append(child)
+
+    for parent in scan_dirs:
+        try:
+            entries = list(parent.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_symlink() or not entry.name.startswith(STALE_WORK_PREFIXES):
+                continue
+            if not is_stale(entry):
+                continue
+            rel = entry.relative_to(cache_root).as_posix()
+            try:
+                if entry.is_dir():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink()
+                removed.append(rel)
+            except OSError:
+                pass
+
+    dl_dir = cache_root / "downloads"
+    if dl_dir.is_dir() and not dl_dir.is_symlink():
+        for entry in dl_dir.iterdir():
+            if entry.is_symlink() or not entry.is_file() or not entry.name.endswith(".part"):
+                continue
+            if not is_stale(entry):
+                continue
+            try:
+                entry.unlink()
+                removed.append(entry.relative_to(cache_root).as_posix())
+            except OSError:
+                pass
+
+    for rel in removed:
+        print(f"[CLEAN] Removed stale base cache scratch: {cache_root / rel}")
+    return removed
+
+
+def prune_old_base_caches(
+    cache_root: Path,
+    keep_version: str | None = None,
+    keep_count: int | None = None,
+) -> list[str]:
+    """Keep the target version plus the newest `keep_count - 1` cached official versions (`0` disables pruning)."""
+    effective_keep = resolve_keep_base_versions(keep_count)
+    if effective_keep <= 0 or not cache_root.is_dir() or cache_root.is_symlink():
+        return []
+
+    candidates: list[tuple[tuple[int, int, int], float, Path]] = []
+    for child in cache_root.iterdir():
+        if not child.is_dir() or child.is_symlink():
+            continue
+        key = parse_semver_key(child.name)
+        if key is None:
+            continue
+        try:
+            mtime = child.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        candidates.append((key, mtime, child))
+
+    if len(candidates) <= effective_keep:
+        return []
+
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    keep_names: set[str] = set()
+    if keep_version:
+        clean_ver = keep_version.lstrip("v")
+        if any(item[2].name == clean_ver for item in candidates):
+            keep_names.add(clean_ver)
+    for _key, _mtime, path in candidates:
+        if len(keep_names) >= effective_keep:
+            break
+        keep_names.add(path.name)
+
+    removed: list[str] = []
+    for _key, _mtime, path in candidates:
+        if path.name in keep_names:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            removed.append(path.name)
+            print(f"[CLEAN] Pruned old official Windows base cache: {path}")
+    return removed
 
 
 def verify_cached_base(ver_dir: Path, version: str) -> dict | None:
@@ -433,6 +565,7 @@ def ensure_official_win_base(
     search_dirs: list[Path] | None = None,
     refresh: bool = False,
     keep_downloaded_installer: bool = False,
+    keep_base_versions: int | None = None,
 ) -> tuple[Path, dict]:
     """
     Ensure `<cache_root>/<version>/app` + `base-manifest.json` is populated and verified.
@@ -440,6 +573,7 @@ def ensure_official_win_base(
     """
     root = resolve_cache_root(cache_root)
     ver_dir = root / version
+    cleanup_stale_cache_workdirs(root)
 
     if not refresh:
         cached = verify_cached_base(ver_dir, version)
@@ -448,6 +582,7 @@ def ensure_official_win_base(
                 f"[CACHE HIT] Reusing verified official Windows v{version} binary base: "
                 f"{ver_dir / 'app'} ({cached['fileCount']:,} files)"
             )
+            prune_old_base_caches(root, keep_version=version, keep_count=keep_base_versions)
             return ver_dir / "app", cached
 
     meta = fetch_release_installer_meta(version)
@@ -528,12 +663,13 @@ def ensure_official_win_base(
         if temp_downloaded is not None and temp_downloaded.is_file():
             temp_downloaded.unlink(missing_ok=True)
 
+    prune_old_base_caches(root, keep_version=version, keep_count=keep_base_versions)
     return ver_dir / "app", manifest
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Ensure cached official Windows Orca binary base.")
-    ap.add_argument("--version", required=True, help="Target Orca semver (e.g. 1.4.312)")
+    ap = argparse.ArgumentParser(description="Ensure or prune cached official Windows Orca binary base.")
+    ap.add_argument("--version", help="Target Orca semver (e.g. 1.4.312)")
     ap.add_argument("--base-cache-dir", type=Path, help="Override base cache root directory")
     ap.add_argument("--official-installer", type=Path, help="Explicit local official setup .exe")
     ap.add_argument("--refresh", action="store_true", help="Force re-extraction even if cached")
@@ -542,7 +678,40 @@ def main() -> int:
         action="store_true",
         help="Keep downloaded setup .exe in <cache>/downloads after extracting app/",
     )
+    ap.add_argument(
+        "--keep-base-versions",
+        type=int,
+        help=f"How many official binary versions to retain in cache (default: {DEFAULT_KEEP_BASE_VERSIONS}; 0 disables pruning)",
+    )
+    ap.add_argument(
+        "--prune-only",
+        action="store_true",
+        help="Only sweep stale scratch dirs and prune old cached versions without downloading/extracting",
+    )
+    ap.add_argument(
+        "--stale-age",
+        type=int,
+        default=STALE_WORKDIR_AGE_SECONDS,
+        help="Age threshold in seconds for sweeping stale scratch dirs during --prune-only",
+    )
     args = ap.parse_args()
+
+    if args.prune_only:
+        root = resolve_cache_root(args.base_cache_dir)
+        removed_tmp = cleanup_stale_cache_workdirs(root, max_age_seconds=args.stale_age)
+        removed_vers = prune_old_base_caches(
+            root,
+            keep_version=args.version,
+            keep_count=args.keep_base_versions,
+        )
+        print(
+            f"[CLEAN] Base cache prune complete ({root}): "
+            f"{len(removed_tmp)} scratch item(s), {len(removed_vers)} old version(s) removed"
+        )
+        return 0
+
+    if not args.version:
+        ap.error("--version is required unless --prune-only is set")
 
     app_dir, manifest = ensure_official_win_base(
         version=args.version.lstrip("v"),
@@ -550,6 +719,7 @@ def main() -> int:
         official_installer=args.official_installer,
         refresh=args.refresh,
         keep_downloaded_installer=args.keep_installer,
+        keep_base_versions=args.keep_base_versions,
     )
     print(f"[READY] app_dir={app_dir} files={manifest['fileCount']} asar={manifest['officialAsarSha256'][:12]}")
     return 0

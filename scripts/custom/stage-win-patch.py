@@ -37,7 +37,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from official_win_base import ensure_official_win_base, resolve_cache_root
-from portable_win_patch import package_full_update
+from portable_win_patch import package_full_update, prune_superseded_updates
 
 BLOCK_SIZE = 4 * 1024 * 1024
 
@@ -602,6 +602,16 @@ def main() -> int:
     ap.add_argument("--official-installer", type=Path, help="Explicit local official setup .exe on cache miss")
     ap.add_argument("--refresh-base", action="store_true", help="Force re-extracting official base cache")
     ap.add_argument("--keep-installer", action="store_true", help="Keep downloaded setup .exe in cache/downloads")
+    ap.add_argument(
+        "--keep-base-versions",
+        type=int,
+        help="How many official Windows base versions to retain in cache (default: 2; 0 disables pruning)",
+    )
+    ap.add_argument(
+        "--keep-old-packages",
+        action="store_true",
+        help="Skip pruning superseded uninstalled custom drafts in Updates dir after packaging",
+    )
     ap.add_argument("--win-resources", type=Path, help="Legacy mode: stage partial patch into existing resources/ dir")
     ap.add_argument("--allow-version-mismatch", action="store_true", help="Legacy flag for --win-resources")
     args = ap.parse_args()
@@ -640,6 +650,7 @@ def main() -> int:
         search_dirs=search_dirs,
         refresh=args.refresh_base,
         keep_downloaded_installer=args.keep_installer,
+        keep_base_versions=args.keep_base_versions,
     )
 
     base_asar = base_app_dir / "resources" / "app.asar"
@@ -672,6 +683,9 @@ def main() -> int:
             extract_stage_dir=extract_stage,
             work_root=ver_cache_dir,
         )
+
+    if out_zip is not None and dest_dir is not None and not args.keep_old_packages:
+        prune_superseded_updates(dest_dir, out_zip, extract_stage)
 
     if out_zip is not None:
         print(

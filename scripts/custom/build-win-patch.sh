@@ -22,6 +22,8 @@
 #     --official-installer FILE    Use explicit local orca-windows-setup*.exe on cache miss
 #     --refresh-base               Force re-extracting official Windows binary base cache
 #     --keep-installer             Keep downloaded setup .exe in <cache>/downloads
+#     --keep-base-versions N       Official base versions to keep in cache (default: 2; 0=all)
+#     --keep-old-packages          Keep superseded uninstalled draft ZIPs in Updates dir
 #     --win-resources DIR          Legacy mode: stage partial same-version patch into resources/ dir
 
 set -euo pipefail
@@ -103,6 +105,16 @@ while [[ $# -gt 0 ]]; do
       REMOTE_PKG_ARGS+=("--keep-installer")
       shift
       ;;
+    --keep-base-versions)
+      STAGE_ARGS+=("--keep-base-versions" "$2")
+      REMOTE_PKG_ARGS+=("--keep-base-versions" "$2")
+      shift 2
+      ;;
+    --keep-old-packages)
+      STAGE_ARGS+=("--keep-old-packages")
+      REMOTE_PKG_ARGS+=("--keep-old-packages")
+      shift
+      ;;
     --win-resources)
       WIN_RESOURCES="$2"
       STAGE_ARGS+=("--win-resources" "$2")
@@ -113,7 +125,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '2,25p' "$0"
+      sed -n '2,27p' "$0"
       exit 0
       ;;
     *)
