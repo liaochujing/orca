@@ -204,6 +204,49 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
 
 公共桌面入口位于 `src/renderer/src/custom/{DeskPanel.tsx,desk-shortcuts.ts,desk-actions.ts,desktop-copy.ts}`。定制操作提供中英文文案，中文界面显示中文，其他语言回退到英文。方案 B 的安装与回滚见第六节。
 
+### 侧栏适配使用说明（B 类 UX-15 至 UX-23）
+
+左栏按「一行一个工作区、先看谁在等你」整理，右栏改为终端的配套工具。全部是 Windows 客户端渲染层和主进程改动，不改 WSL 服务、共享状态和手机端。新开关都存在本机 localStorage，同一客户端的多个窗口自动同步，两台电脑各自保留。
+
+| 编号  | 提交主题                                                                                           | 作用                                                 |
+| ----- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| UX-15 | `feat(sidebar): quiet folder-group headers and hide the connected server mark`                     | 项目组头改为灰色小标签，卡片不再重复显示服务器图标   |
+| UX-16 | `feat(sidebar): show compact agent marks on the workspace title row`                               | Agent 标记移到标题行，大多数工作区只占一行           |
+| UX-17 | `feat(sidebar): merge single-workspace projects into one row`                                      | 只有一个工作区的项目合并成一行                       |
+| UX-18 | `feat(sidebar): badge workspaces with the screen that shows them`                                  | 卡片显示「屏 N」，点击切到那个窗口                   |
+| UX-19 | `feat(sidebar): show a mini rail of workspaces when the list is collapsed`                         | 左栏折叠后显示 44px 迷你栏                           |
+| UX-20 | `feat(right-sidebar): keep only titled Files and Changes tabs in the top activity strip`           | 右栏顶部只留「文件」「改动」两个带文字的标签         |
+| UX-21 | `feat(right-sidebar): add VS Code, Explorer, path and terminal actions to explorer rows`           | 文件树右键补齐 Windows/WSL 操作，双击用 VS Code 打开 |
+| UX-22 | `feat(right-sidebar): list uncommitted files above the explorer tree and hide dotfiles by default` | 文件页顶部「本次改动」，点号文件默认隐藏             |
+| UX-23 | `feat(right-sidebar): choose a docked, floating or hidden right panel from its toggle`             | 右栏可选常驻、浮窗、隐藏                             |
+
+#### UX-15 至 UX-19 · 左栏
+
+- **分组与图标**：项目组（如 personal、开源工具）显示为灰色小字、折叠箭头和工作区数量，点击整行折叠。服务器连接正常时卡片不再显示服务器图标；断开、连接中、发行版停止时照常显示。
+- **标题行 Agent**：v2 卡片在紧凑模式下，把 Agent 标记放在名称右侧，后面是「待处理 / 失败」胶囊和时间。展开 Agent 列表的箭头保留在标记旁边。
+- **合并单工作区项目**：项目里只有一个顶层工作区时，不再显示项目头，卡片前显示项目色标。右键卡片 →「项目」可新建工作树、打开项目设置，或选「不合并显示（可拖动排序）」恢复项目头后拖动调整顺序，排好后在侧栏选项「卡片显示 → 侧栏」里重新勾选「合并单工作区项目」。WSL 停止或项目扫描失败时，原来项目头上的提示和恢复按钮改在卡片标题行显示。出现第二个工作区或子工作区时自动恢复项目头。同一项目分布在多台主机时不合并。
+- **屏幕标记**：同一台电脑打开两个及以上窗口时，正在显示的工作区旁出现「屏 N」，编号与「布局」面板一致，蓝色表示当前窗口。点击灰色标记会切到对应窗口。只统计真正显示在窗口里的工作区，窗口切到设置页或新建工作区界面时不算。各窗口只写自己的记录，在获得或失去焦点、调整大小、切换工作区时更新一次，不常驻轮询。最小化的窗口不计入。只统计本机客户端的窗口，不含另一台电脑和手机。窗口只是被拖到另一块屏而没有触发焦点或尺寸变化时，编号要等下一次聚焦才更新。
+- **迷你栏**：折叠左栏后出现 44px 迷你栏，按侧栏顺序列出工作区，分组之间有细线。右上角圆点表示状态：橙色待处理、红色失败、蓝色运行中、绿色已完成。左下角的数字表示该工作区正在另一块屏上显示。单击切换工作区，双击切到显示它的窗口，顶部按钮展开左栏。不需要时关闭「卡片显示 → 侧栏 → 折叠时显示迷你栏」。
+- 实现位于 `src/renderer/src/custom/{quiet-group-header,merged-project-rows,MiniRail,SidebarPrefRows,screen-presence,sidebar-card-parts}.tsx`、`card-template-patch.ts`、`sidebar-{prefs,copy}.ts`。上游接入点：`SectionHeader.tsx`、`virtual-row-dispatch.tsx`、`item-row.tsx`、`VirtualizedWorktreeViewport.tsx`、`default-workspace-card.ts`、`card-element-registry.ts`、`worktree-card-runtime-host-mark.tsx`、`worktree-card-display-menu.tsx`、`AppShellLeftColumn.tsx`、`AppWorkspaceShell.tsx`。模板补丁找不到预期结构时保留上游原模板，不报错。
+
+#### UX-20 至 UX-23 · 右栏
+
+- **两个标签**：活动条在顶部时只显示「文件」和「改动 N」，顺序固定，不能拖动。Checks、端口、Agents、插件面板在右侧 `⋯` 菜单里，原快捷键仍能直接打开。没有 git 的文件夹工作区只有「文件」。bot 页面不变。
+- **文件树右键**：本机 Windows 或本机 WSL（包括 UX-2 认可的手动回环配对）才显示「在 VS Code 中打开」直开、「在资源管理器中显示」「复制 WSL 路径」「复制 Windows 路径」。归属按文件所在的实际主机判断：WSL 服务管理的 SSH 主机、家里经 Tailscale 连接的工作区按远程处理，只保留 Orca 原有的远程操作，不会打开本机同名文件。VS Code 打开 WSL 目录用 `--remote wsl+发行版`，单个文件用 `--file-uri`。手动回环配对下，只有本栏的「在 VS Code 中打开」、双击和「本次改动」的 VS Code 按钮可用，Orca 原有的「Open in」菜单保持禁用。
+- **插入到当前终端**：只在 Windows 桌面端出现，文件必须和终端在同一台主机上。本机 WSL Shell 会自动换成 Linux 路径。路径含控制字符，或在 Windows Shell 中含 `$`、反引号、`%`、`"` 或 PowerShell 弯引号时不插入；无法确认终端的 Shell 类型（例如终端刚启动）时也不插入，请改用复制路径。插入后不回车。
+- **双击文件**：Windows 桌面端默认用 VS Code 打开，不可用时退回 Orca 原来的双击行为。单击仍是 Orca 预览。资源管理器工具栏 `⋯` →「双击文件打开方式」可改为「Orca 编辑器」。macOS、Linux 默认保持上游行为。
+- **本次改动**：文件页顶部「本次改动 · N」列出未提交文件。点击打开 diff，悬停显示「VS Code」「复制路径」。最多 8 行，超出时点「全部 N 项」跳到「改动」。数据与文件树着色同源，不新增轮询。
+- **点号文件**：每个工作区默认隐藏，按 `Ctrl+Shift+.` 或树底部的「显示」切换。「在文件树中显示」点号文件时会立即显示点号文件并定位；编辑器打开点号文件时不会自动显示。显示状态按工作区记在本机，工作区改名或迁移后恢复隐藏。上游共享状态里的点号开关不再读写。
+- **右栏显示方式**：右键右栏切换按钮，选「常驻」「浮窗」或「隐藏」。左键和快捷键仍是显示或隐藏，按当前方式显示。浮窗盖在工作区右侧，不改变终端尺寸，避免 Claude Code、Codex 因窗口变化整屏重绘。浮窗在通知和浮动终端之下。按 `Esc`（焦点不在终端或输入框时）、再点切换按钮或点击面板外关闭，可拖拽调宽，点面板头部的图钉改回常驻。
+- Cursor 通过 `--file-uri` 打开 WSL 单个文件时不加 `--new-window`，其他情况保持上游行为。
+- 实现位于 `src/renderer/src/custom/` 下的 `right-panel-{prefs,copy,tabs,file-actions,terminal-insert}.ts`、`RightPanelFileMenu.tsx`、`ExplorerChanges.tsx`、`explorer-dotfiles.ts`、`RightPanelDock.tsx`，主进程 `src/main/ipc/shell/shell-owned-path-target.ts` 与 `src/main/external-editors/external-editor-launch.ts`。
+
+#### 验证边界与回滚
+
+- 已验证：`pnpm tc:web`、`pnpm tc:node`、改动文件的 `oxlint` 与 `oxfmt`，右栏活动条、文件树目录与外部编辑器相关测试（56 个文件、353 个测试）。Codex 只读评审两轮，阻塞项均已处理；第二轮之后的修复（回环 WSL 只在本栏入口放行、PowerShell 弯引号、Shell 类型确认、点号文件定位时序、合并表头吸顶边界）未再经独立评审。界面用组件 fixture 截图核对（`custom/SidebarAdapt:*`、`custom/right-panel-tabs:*`、`custom/RightPanelFileMenu:*`、`custom/ExplorerChanges:*`、`custom/RightPanelDock:*`，浅色和深色），全部使用模拟数据。fixture 截图需设置 `ORCA_FIXTURES_BROWSER=~/.cache/ms-playwright/chromium-1148/chrome-linux/chrome`。
+- 未在真实 Electron 窗口中验证：合并行与项目吸顶、恢复项目头后的拖动排序、多窗口屏幕标记、浮窗遮挡与关闭、VS Code `--file-uri` 打开 WSL 单个文件、手动回环配对下的 VS Code 放行。装补丁后请在公司电脑上逐项试一次；家里电脑确认远程工作区的右键菜单不出现本机路径操作。
+- 单项不满意时先用开关关闭（合并单工作区项目、迷你栏、双击打开方式、右栏显示方式）。整体回滚使用补丁目录的 `rollback-patch.bat`。
+
 ### 原生配置偏好（无需改代码，在设置 UI 配置即可）
 
 - **终端分隔线显眼配色**：`设置 → 终端` 中直接配置 `分隔线颜色（浅色/深色）`、`分隔线粗细`、`非活动窗格不透明度`。建议选用与 Shell 输出不易撞色的琥珀橙（`#F59E0B` / `#FF9F1C`）、品红紫（`#D946EF` / `#EC4899`）或珊瑚红（`#F43F5E`）。
