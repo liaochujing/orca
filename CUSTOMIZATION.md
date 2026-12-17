@@ -5,6 +5,7 @@
 > **官方上游 (`upstream`)**：`https://github.com/stablyai/orca.git`
 > **定制分支**：`custom`（永远以线性 commit 栈方式建立在官方发布 tag `vX.Y.Z` 之上）
 > **当前基线版本**：`v1.4.312`
+> **产物**：Windows 客户端完整更新包（方案 B）与公司 WSL 服务端定制包（方案 S），出自同一个 `custom` 分支
 
 ## 使用场景与优化偏好（AGY、Claude Code、Codex 共用）
 
@@ -28,7 +29,7 @@
 
 - 文件操作以来源终端和工作区的真实主机为准。区分本机回环 WSL、远程连接和混合地址，尤其注意两台电脑上存在同名路径的情况。
 - 区分同一客户端的不同窗口与不同设备。跨窗口查找会话、焦点跳转和窗口位置以当前客户端为范围，保留服务端已有的工作区与会话归属规则。
-- 验证切换项目、副屏退出和恢复、另一客户端仍在线、断线重连等与改动相关的场景。只更新 Windows 客户端时，让共享 WSL 服务继续运行。涉及服务端升级时，先评估对三端的影响。
+- 验证切换项目、副屏退出和恢复、另一客户端仍在线、断线重连等与改动相关的场景。只更新 Windows 客户端时，让共享 WSL 服务继续运行。改动进了服务端产物时，按第四节「服务端改动」的兼容规则评估三端影响。
 
 ---
 
@@ -45,8 +46,10 @@
      - `.agents/rules/custom-orca.md`（`trigger: always_on`）：**Antigravity (`agy`)** 自动常驻加载（薄入口，指向本文件）
      - `AGENTS.override.md`：**Codex CLI** 自动优先加载（薄入口，指向本文件并同时要求遵守上游 `AGENTS.md`）
      - `scripts/custom/`：同步与编译部署脚本
-4. **默认走轻量“方案 B”完整包构建部署**：
+4. **客户端默认走轻量“方案 B”完整包构建部署**：
    - 每个上游版本首次自动从 GitHub Release 拉取并校验官方签名 Windows 二进制缓存至本机 `~/.cache/orca-custom-win-base/<ver>/`（复用官方 `Orca.exe`、DLL 与原生 C++/Rust 模块），后续本地定制仅编译 JS 层（`build:cli` + `build:electron-vite`）并叠加重打包 `app.asar` 与 `app.asar.unpacked/out/**`，输出跨版本自包含完整更新包（支持任意旧版直升、全量 SHA-256 校验、同级目录快照备份与一键跨版本回滚）。
+
+5. **服务端走“方案 S”：官方服务端包 + 本分支服务端 JS**：同版本官方 `orca-server-linux-x64.tar.gz` 只下载一次并校验，本分支重新构建 `orcad/` 下的全部 JS 覆盖进去，Node 运行时、`orca-terminal-host` 等原生程序保持官方原样；部署只经 `scripts/custom/deploy-server.sh` 整目录切换，可一键回滚（见第六节）。
 
 ---
 
@@ -96,6 +99,16 @@
    ```bash
    git push --force-with-lease origin custom
    ```
+
+### 服务端改动
+
+`src/main/orcad/`、`src/main/runtime/`、`src/main/daemon/`、`src/shared/`、`src/cli/` 以及被它们引用的 `src/main/**` 模块都会打进服务端的 `orcad/*.js`。改了这些目录，就要按服务端改动对待；方案 S 构建时会把「本分支改过且进了服务端产物」的源文件列进包内 `CUSTOM-BUILD` 的 `customSources`。
+
+1. **向后兼容**：手机用官方 App，家里电脑可能暂时还是旧包，服务端也可能回滚到官方版本。所以服务端只做加法，可以新增 RPC 方法、返回字段、事件或 capability 标记，不改已有字段的含义，也不删方法。客户端使用新字段前先判断它存不存在（或检查 capability），没有就退回原来的逻辑。
+2. **逻辑放在哪**：优先放在 `orcad-server.js`（`src/main/runtime/` 等），重启服务即生效，终端不受影响。PTY 守护进程 `daemon-entry.js`（`src/main/daemon/`）持有旧终端，改动要等它重启（全部终端关掉或重启 WSL）才生效；不要改 `PROTOCOL_VERSION`。`orca-terminal-host`（`native/`，Rust）、Node 运行时、node-pty、文件监听等原生部分方案 S 不覆盖，改它们要另走全量构建。
+3. **状态与重启**：服务端内存里的状态在重启服务后清空。需要跨重启保留的，写进已有的持久化存储，或者设计成清空后能自然恢复。
+4. **检查**：服务端逻辑在 `node` 侧补单测，运行 `./scripts/custom/remote-5090.sh check --tc node` 与相关 `test`；出包前的冒烟由 `build-server-patch.sh` 自动执行（见第六节方案 S）。
+5. **登记**：在 `CUSTOM-CHANGELOG.md` 的条目里注明「含服务端改动」和需要的最低服务端版本；更新记录分别写客户端包号和服务端包号。
 
 ---
 
@@ -150,6 +163,8 @@ pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages
 git push --force-with-lease origin custom
 ```
 
+升级到新版本后，客户端包（方案 B）和服务端包（方案 S）都要按新版本重新出包。部署时先装服务端，再装两台 Windows。
+
 ---
 
 ## 六、编译与部署方案
@@ -158,10 +173,10 @@ git push --force-with-lease origin custom
 
 本机 WSL 内存仅约 23 GiB 且常驻承载公司/家里/手机三端共享的生产 `orca-server` 与活跃终端会话；`ssh 5090` 拥有独立的 32 核 CPU、125 GiB 内存、756 GiB 可用 NVMe 以及无头 Chromium/Playwright 环境。**AGY、Claude Code、Codex 三端代理在 WSL 开发时默认遵循以下分工**：
 
-| 执行位置        | 负责任务                                                                                                                                                  | 说明                                                                                                           |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **本机 WSL**    | 代码阅读与编辑、`git` 操作（`status` / `diff` / `commit` / `push` / `sync-upstream.sh`）、针对单文件的轻量 `pnpm exec oxlint` / `pnpm exec oxfmt`         | 保持低内存占用与源码真源在本地，零延迟编辑与提交                                                               |
-| **远端 `5090`** | `pnpm tc:node` / `tc:web` / `tc:cli`、`vitest`（`pnpm test`）、`pnpm check:changed`、Playwright / Chromium UI 与 fixture 校验、Windows 完整更新包编译打包 | 通过 `scripts/custom/remote-5090.sh` 自动同步并执行（全程自带 `ORCA_BACKGROUND_LAUNCH=1`），不挤占本机生产服务 |
+| 执行位置        | 负责任务                                                                                                                                                                              | 说明                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **本机 WSL**    | 代码阅读与编辑、`git` 操作（`status` / `diff` / `commit` / `push` / `sync-upstream.sh`）、针对单文件的轻量 `pnpm exec oxlint` / `pnpm exec oxfmt`                                     | 保持低内存占用与源码真源在本地，零延迟编辑与提交                                                               |
+| **远端 `5090`** | `pnpm tc:node` / `tc:web` / `tc:cli`、`vitest`（`pnpm test`）、`pnpm check:changed`、Playwright / Chromium UI 与 fixture 校验、Windows 完整更新包编译打包、WSL 服务端定制包构建与冒烟 | 通过 `scripts/custom/remote-5090.sh` 自动同步并执行（全程自带 `ORCA_BACKGROUND_LAUNCH=1`），不挤占本机生产服务 |
 
 **常用命令（`scripts/custom/remote-5090.sh`）**：
 
@@ -191,6 +206,9 @@ git push --force-with-lease origin custom
 
 # 8. 手动清扫 5090 与本机残留临时文件及旧版基线缓存（按需加 --local-cache / --local-tmp / --force）
 ./scripts/custom/remote-5090.sh clean
+
+# 9. 远端构建、冒烟并回传 WSL 服务端定制包（build-server-patch.sh 在 WSL 上默认自动调用此入口）
+./scripts/custom/remote-5090.sh server-package --base-dir ~/.cache/orca-custom-server-base/1.4.312
 ```
 
 - **缓存、回传与自动收口**：官方 Windows 二进制基线缓存（`~/.cache/orca-custom-win-base/<ver>/`）保存在 `5090` 的 NVMe 上，每版仅下载一次，默认自动仅保留当前版本与最近 1 个旧版本（共 2 个版本，可通过 `--keep-base-versions N` 或 `ORCA_WIN_BASE_KEEP` 调整），每次命中或刷新都会顺手清扫超过 1 小时的中断残留（`.extracting-*` / `.asar-repack-*` / `.pkg-work-*` / `downloads/*.part`）；远端打包中转目录 `.tmp/remote-win-out/<run_id>` 与本地 `.part` 传输文件均在退出时自动删除，并在下次打包时兜底清扫超时的孤儿残留；拉回 `D:\Orca\Updates\` 并校验通过后，还会自动清掉更早且**未安装**的草稿定制包（始终保留本次新包、当前 `App/resources/app.asar` 对应的现役回滚包与官方 `.exe`，传 `--keep-old-packages` 可关闭）。同时不要把手工验证脚本或打包产物长期遗留在仓库 `.tmp/` 中。
@@ -237,7 +255,7 @@ git push --force-with-lease origin custom
    - 双击解压目录中的 `apply-patch.bat`；
    - 脚本先在临时目录完整校验全部文件 SHA-256（此时不打断运行中的 Orca），通过后仅请求主窗口优雅退出以保留副屏与分屏布局（**WSL 内的 `orca-server` 和所有终端会话保持存活**），在 `App` 同级目录建立 `_before-app-<hash>` 快照后执行原子换装，并通过桌面 `explorer.exe` 进程外脱离方式重启 Orca（关闭脚本 CMD 窗口不会连带关闭 Orca；资源管理器双击运行结束后自动暂停显示结果，命令行/`--check`/`--no-pause` 不阻塞）。
 4. **跨版本升级时同步 WSL 服务端**：
-   - 若从旧版本跨版本升级到新版本 `vX.Y.Z`，更新 Windows 客户端的同时请同步更新 WSL 内 `~/.local/share/orca-server/current` 并重启 `orca-serve.service`（用 `orca-ide status` 确认 `ready`），保持桌面端与服务端版本一致。
+   - 跨版本升级到 `vX.Y.Z` 时，同时按「方案 S」构建并部署同版本定制服务端（`build-server-patch.sh` → `deploy-server.sh install`），先装服务端再装 Windows 客户端。不要手工替换 `~/.local/share/orca-server/current`。
 5. **一键跨版本回滚**：
    - 若新版本出现任何异常，直接双击同一解压目录中的 `rollback-patch.bat` 即可从 `App` 同级 `_before-app-<hash>` 快照完整恢复更新前的程序文件（支持多步链式跨版本回滚），随后脱离重启 Orca。
 
@@ -262,7 +280,7 @@ Orca Windows 完整定制更新包 · `<ver>`
 1. 适用范围：内含官方签名的 Orca `<ver>` 完整 Windows 运行时二进制与当前全部桌面定制，支持从任意已安装旧版本直接跨版本升级，也支持同版本定制修订直接覆盖更新。保留这台电脑的账号、布局方案、配对信息和本地设置。
 2. 解压准备：把整个 ZIP 复制到本机，解压到一个新目录（如 `D:\Orca\Updates\<ver>-Custom`）。若 Windows 标记了下载文件，请核对来源和 SHA-256 后，在 ZIP 属性中解除锁定再解压。保留内层 `payload.zip` 原样，不要解压内层压缩包。
 3. 一键安装：保存编辑中的文件，双击 `apply-patch.bat`。脚本会先在临时目录完整校验全部应用文件（不打断运行中的 Orca），通过后优先识别运行中的客户端（或拖入 `Orca.exe`），仅请求主窗口优雅退出以保留副屏与分屏布局，自动在安装目录同级建立 `_before-app-` 更新前快照，换装完成后通过系统桌面脱离重启 Orca（关闭命令窗口不会关闭 Orca；双击结束会自动暂停便于查看结果）。
-4. 跨版本服务端提醒：若从旧版本跨版本升级到 `<ver>`，请同步升级公司 WSL 侧 `orca-server` 至 `v<ver>` 并用 `orca-ide status` 确认就绪，以免桌面端与服务端版本不一致。在家通过 Tailscale 连接的工作区，底部应显示「远程」，点击 `D:\项目\a.txt` 按远端 `/mnt/d/项目/a.txt` 解析，找不到时不会误开家里本机同名文件。
+4. 跨版本服务端提醒：若从旧版本跨版本升级到 `<ver>`，请先在公司 WSL 部署同版本定制服务端（`scripts/custom/deploy-server.sh install`），并用 `deploy-server.sh status` 确认就绪，以免桌面端与服务端版本不一致。在家通过 Tailscale 连接的工作区，底部应显示「远程」，点击 `D:\项目\a.txt` 按远端 `/mnt/d/项目/a.txt` 解析，找不到时不会误开家里本机同名文件。
 5. 一键跨版本回滚：双击同一份解压目录中的 `rollback-patch.bat`。脚本会校验备份完整性、优雅关闭 Orca、完整恢复更新前版本的程序文件并脱离重启（支持多步链式回滚）。回滚前请保留安装目录同级以 `_before-app-` 开头的备份文件夹。
 6. 命令行参数：
    - 仅校验更新包与当前客户端状态（不退出 Orca、不改文件、不暂停）：`.\apply-patch.bat --check`（命令行静默运行可加 `--no-pause`）；
@@ -277,6 +295,45 @@ Orca Windows 完整定制更新包 · `<ver>`
 <!-- portable-guide -->
 
 ---
+
+### 方案 S：WSL 服务端定制包（官方服务端包 + 本分支服务端 JS）
+
+公司 WSL 的 `orca-serve.service`（systemd 用户服务）直接运行 `~/.local/share/orca-server/current/orcad/orcad-server.js`，三端都连它。终端由独立的 PTY 守护进程（`daemon-entry.js`）和 `orca-terminal-host` 持有，unit 设了 `KillMode=process`，重启服务不会关掉终端。
+
+**组成**
+
+- **官方基线**：每个版本首次从 `stablyai/orca` Release 下载 `orca-server-linux-x64.tar.gz`，按 GitHub 给出的 SHA-256 摘要校验，缓存到 `~/.cache/orca-custom-server-base/<ver>/`。WSL 走代理下载，再经局域网送到 5090。
+- **叠加 JS**：`scripts/custom/stage-server-patch.mjs` 用上游的 esbuild 配置（`config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs`）重新构建 `orcad/` 下的全部 JS，包括 `orcad-server.js`、`orcad.js`、`daemon-entry.js`、各 worker 和 `out/cli/index.js`，逐个替换官方文件。官方包里有、本分支却构建不出来的 JS 会直接报错，说明上游改了构建，脚本要跟着改。其余文件（`runtimes/` 的 Node、`orcad/bin/orca-terminal-host`、`orca-provider-exec`、node-pty、文件监听、ripgrep、手机网页 `orcad/out/mobile-web`）保持官方原样。
+- **自检**：先用本分支的产物清单重算官方包的 `orcad/.version`，对不上就停止。叠加后重算 `.version`，在包根写入 `CUSTOM-BUILD`（commit、构建时间、官方基线摘要、`customSources`、替换文件的 SHA-256）。
+- **冒烟**（`build-server-patch.sh` 默认执行）：在固定的 Node 下做加载检查，并跑 3 个 worker 冒烟；上游 `smoke-orcad-server-artifact.mjs` 走 `orca serve` 启动并配对；上游 `runtime-serve-terminal-smoke.mjs --target orcad` 像 `orca-serve.service` 一样直接启动 `orcad-server.js`，再建仓库、工作区和终端，并验证输出往返。
+- **产物**：`~/.cache/orca-custom-server/packages/orca-server-linux-x64-<ver>-custom-<hash10>.tar.gz` 与 `.sha256`，只保留最近 3 个。
+
+**构建**（WSL 上默认卸载到 5090，回传后校验）：
+
+```bash
+./scripts/custom/build-server-patch.sh                 # 出包并冒烟
+./scripts/custom/build-server-patch.sh --refresh-base  # 重新下载官方基线
+```
+
+**部署、查看与回滚**（在 WSL 本机执行）：
+
+```bash
+./scripts/custom/deploy-server.sh status      # 当前版本、定制 commit、更新方式、终端持有进程、保留的旧目录、最近记录
+./scripts/custom/deploy-server.sh install     # 安装最新定制包（也可传包路径）
+./scripts/custom/deploy-server.sh rollback    # 切回上次安装前的目录（也可传 ~/.local/share/orca-server/prev-<标签>）
+```
+
+- `install` 的步骤：校验 `.sha256`；检查 unit 直接运行 `current/orcad/orcad-server.js`；解包到 `.staging-*`，确认包内 Node 能加载 `orcad-server.js`；记下终端持有进程；把 `current` 改名为 `prev-<旧标签>`，新目录换成 `current`；官方升级了 Node 运行时时，同步修改 unit 里的 Node 路径（旧 unit 留 `.bak-*`）；重启服务，等 `orca-ide status` 报告 `ready` 且版本一致，再核对终端持有进程没变。新版本 120 秒内起不来时，自动换回旧目录并重启，失败的目录保留为 `failed-*`。
+- 重启时三端会断线几秒，之后自动重连，终端不受影响。服务端内存里的状态会重新累计，比如终端最近一次输入的时间。
+- `prev-*` 只保留最近 3 个。`~/.local/share/orca-server/deploy-history.log` 记录每次安装和回滚。回滚到官方版本时，直接传对应的 `prev-<版本>` 目录。
+
+**发布与更新规则**
+
+1. **服务端不会自己更新**：unit 直接运行 `orcad-server.js`，服务端因此报告 `installMode=unsupported-headless-serve`、`automatic=false`，客户端设置里的「更新远程服务器」也装不上。**不要把 unit 改成 `orca-ide serve` / `orca serve` 托管启动**，托管模式会启用远程更新器，用官方版本覆盖定制版。ExecStart 不是直接运行 `orcad-server.js` 时，`deploy-server.sh` 会拒绝安装；装完后服务端如果报告 `automatic=true`，会给出告警。
+2. **只整目录切换**：不要手工往 `current/` 里拷单个文件，也不要在 Orca 运行时改动 `current/` 里的内容。一律经 `deploy-server.sh` 切换，保证随时能回滚。
+3. **同版本迭代**：改代码、提交，然后 `build-server-patch.sh`，再 `deploy-server.sh install`。改动没进服务端产物时（`customSources` 没变），不必重新部署服务端。
+4. **跨版本**：先 `sync-upstream.sh vX.Y.Z`，再分别出服务端包和客户端包；先装服务端，确认 `status` 正常，再装两台 Windows。
+5. **发布记录**：服务端包号（`custom-<hash10>`）和客户端包号一起写进 `CUSTOM-CHANGELOG.md` 的更新记录。
 
 ### 方案 A（备选）：GitHub Actions (`windows-latest`) 全量编译完整安装包
 
@@ -293,9 +350,10 @@ Orca Windows 完整定制更新包 · `<ver>`
 
 1. **严禁直接改写运行中的 `profile-state.db`**：`D:\Orca\Data\profiles\local-default\profile-state.db` 处于 WAL 活跃同步状态，需要查数据时应先复制到 `/tmp` 只读查询。
 2. **严禁泄露敏感信息**：不要把 `authToken`、SSH 密码、私人本机绝对路径提交到公开 Fork 或上游 Issue。
-3. **文件锁提醒**：Windows `Orca.exe` 运行时会锁定 `app.asar`，不要在未退出 `Orca.exe` 时手动只覆盖 `app.asar.unpacked`（会导致主进程与渲染进程 chunk hash 不一致）。
-4. **常用排障入口**：
+3. **服务端只经 `deploy-server.sh` 切换**：不要把 `orca-serve.service` 改成 `orca serve` 托管启动，不要在设置里点「更新远程服务器」，也不要手工覆盖 `~/.local/share/orca-server/current` 里的文件。
+4. **文件锁提醒**：Windows `Orca.exe` 运行时会锁定 `app.asar`，不要在未退出 `Orca.exe` 时手动只覆盖 `app.asar.unpacked`（会导致主进程与渲染进程 chunk hash 不一致）。
+5. **常用排障入口**：
    - 剪贴板异常时，先在每台电脑各自的记事本内用鼠标菜单复制并粘贴测试文字。若使用 ToDesk，可先关闭「控制 → 共享剪切板」。若仍失败，在对应桌面会话用 `GetOpenClipboardWindow` 检查持续占用剪贴板的程序。`GetClipboardOwner` 只表示内容归属。不要读取剪贴板正文，也不要在没有备用连接时结束被控端的远控进程。
    - 副屏分屏/窗口所有权问题：查 `/mnt/d/Orca/Data/logs/main.trace.ndjson` 中是否出现 `topology.refusal` / `window_not_owned`；
-   - WSL 服务端状态与版本对齐：运行 `orca-ide status`；
+   - WSL 服务端状态、定制版本与终端持有进程：运行 `./scripts/custom/deploy-server.sh status`；服务日志用 `journalctl --user -u orca-serve.service -n 100`；
    - 网络拉代码提速：Clash Verge Rev 的 `📥 高速下载` 组优先使用 BBR 优化后的 `azure-us` 兜底，拉取大仓库时优先用 `--depth=1 --filter=blob:none`。
