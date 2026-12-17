@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 
 export type RightPanelMode = 'docked' | 'floating'
 export type DoubleClickOpen = 'vscode' | 'orca'
@@ -16,7 +17,8 @@ const STORAGE_KEY = 'orca.custom.rightPanelPrefs.v1'
 const MAX_DOTFILE_WORKTREES = 400
 const DEFAULTS: RightPanelPrefs = {
   rightPanelMode: 'docked',
-  doubleClickOpen: 'vscode',
+  // VS Code by default only on the Windows desktop this fork targets; elsewhere upstream's pin.
+  doubleClickOpen: isWindowsDesktopClient() ? 'vscode' : 'orca',
   changesCollapsed: false,
   dotfilesShown: []
 }
@@ -36,7 +38,10 @@ function parse(raw: string | null): RightPanelPrefs {
     const record = value as Record<string, unknown>
     return {
       rightPanelMode: record.rightPanelMode === 'floating' ? 'floating' : 'docked',
-      doubleClickOpen: record.doubleClickOpen === 'orca' ? 'orca' : 'vscode',
+      doubleClickOpen:
+        record.doubleClickOpen === 'orca' || record.doubleClickOpen === 'vscode'
+          ? record.doubleClickOpen
+          : DEFAULTS.doubleClickOpen,
       changesCollapsed: record.changesCollapsed === true,
       dotfilesShown: Array.isArray(record.dotfilesShown)
         ? record.dotfilesShown
