@@ -277,38 +277,84 @@
 }
 
 /* Keep the indicator above the retained terminal (z-10) without taking its input or resizing it. */
-[data-win-pane-activity]::after {
-  content: '';
+.win-pane-sweep {
+  display: none;
+}
+[data-win-pane-activity='working'] > .win-pane-sweep,
+[data-win-pane-activity='waiting']::after,
+[data-win-pane-activity='done']::after {
   position: absolute;
+  inset: 0;
+  border-radius: calc(var(--split-card-radius) - 1.5px);
   pointer-events: none;
   z-index: 11;
   color: var(--split-pane-accent, var(--color-theme-accent));
 }
-[data-win-pane-activity='working']::after {
-  top: 0;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--background) 12%, currentColor 46%);
-  box-shadow:
-    0 0 6px currentColor,
-    -6px 0 5px -1px currentColor,
-    -14px 0 7px -2px color-mix(in srgb, currentColor 60%, transparent);
-  offset-path: inset(3px round var(--split-card-radius));
-  offset-distance: 8%;
-}
 [data-win-pane-activity='waiting']::after,
 [data-win-pane-activity='done']::after {
-  inset: 0;
-  border-radius: calc(var(--split-card-radius) - 1.5px);
+  content: '';
   border: 2px solid currentColor;
   box-shadow: inset 0 0 10px color-mix(in srgb, currentColor 36%, transparent);
 }
+[data-win-pane-activity='working'] > .win-pane-sweep {
+  display: block;
+  container-type: size;
+  overflow: clip;
+  --orbit-time: 6s;
+}
+
+/* Each edge clips the same tapered highlight. Opposite edges run half a lap apart. */
+.win-pane-sweep > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(40cqw + 40cqh, 600px);
+  height: 10px;
+  transform-origin: top left;
+  transform: translateX(-100%);
+  background: radial-gradient(
+    ellipse 64% 100% at 80% 0%,
+    color-mix(in srgb, currentColor 58%, transparent),
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, black 68%, black 86%, transparent);
+}
+.win-pane-sweep > span::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3.5px;
+  clip-path: polygon(0 0, 100% 0, 96% 38%, 89% 90%, 83% 100%, 73% 95%, 44% 56%, 0 12%);
+  background: radial-gradient(
+    ellipse 18% 43% at 83% 43%,
+    color-mix(in srgb, currentColor 25%, var(--color-white)),
+    currentColor
+  );
+}
+.win-pane-sweep > span:first-child {
+  transform: translateX(calc(50cqw - 50%));
+}
+.win-pane-sweep > span:nth-child(2) {
+  left: 100%;
+  rotate: 90deg;
+  --edge-start: 100cqw;
+}
+.win-pane-sweep > span:nth-child(3) {
+  top: 100%;
+  left: 100%;
+  rotate: 180deg;
+}
+.win-pane-sweep > span:nth-child(4) {
+  top: 100%;
+  rotate: 270deg;
+  --edge-start: 100cqw;
+}
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-effects]) [data-win-pane-activity='working']::after {
-    will-change: transform;
-    animation: win-pane-orbit 6s linear infinite;
+  :root:not([data-reduce-effects]) .win-pane-sweep > span {
+    animation: win-pane-orbit var(--orbit-time) linear infinite;
+  }
+  :root:not([data-reduce-effects]) .win-pane-sweep > span:nth-child(n + 3) {
+    animation-delay: calc(var(--orbit-time) / -2);
   }
   :root:not([data-reduce-effects]) [data-win-pane-activity='waiting']::after {
     animation: win-pane-wait 1.9s ease-in-out infinite;
@@ -319,10 +365,10 @@
 }
 @keyframes win-pane-orbit {
   from {
-    offset-distance: 0%;
+    transform: translateX(calc(-100% - var(--edge-start, 0px)));
   }
   to {
-    offset-distance: 100%;
+    transform: translateX(calc(200cqw + 200cqh - 100% - var(--edge-start, 0px)));
   }
 }
 @keyframes win-pane-wait {
@@ -344,7 +390,8 @@
   }
 }
 @media (forced-colors: active) {
-  [data-win-pane-activity='working']::after {
+  .win-pane-sweep > span::before {
+    forced-color-adjust: none;
     background: Highlight;
   }
 }

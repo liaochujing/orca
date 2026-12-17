@@ -37,6 +37,7 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { WinPaneSweep } from '@/custom/WinPaneSweep'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -269,6 +270,7 @@ export default function TabGroupPanel({
         />
       )}
 
+      <WinPaneSweep visible={isVisible && activeTabContentType === 'terminal'} />
       {bot?.paused ? (
         <BotPausedBanner
           bot={bot}
