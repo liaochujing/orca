@@ -66,6 +66,8 @@ export function buildRightPanelTopLayout(
   return {
     visibleItems,
     overflowItems: items.filter((item) => !STRIP_TAB_IDS.includes(item.id)),
-    compactIds: NO_COMPACT
+    compactIds: NO_COMPACT,
+    // Files then Changes, always: dragging them would rewrite a saved order the strip ignores.
+    fixedOrder: true
   }
 }

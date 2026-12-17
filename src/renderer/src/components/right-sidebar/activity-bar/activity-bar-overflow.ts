@@ -46,6 +46,8 @@ export type TopActivityBarLayout<T> = {
   overflowItems: T[]
   /** Labeled tabs drawn as their icon alone. */
   compactIds: ReadonlySet<ActiveRightSidebarTab>
+  /** The strip's order is fixed, so its tabs cannot be dragged to reorder. */
+  fixedOrder?: boolean
 }
 
 /**

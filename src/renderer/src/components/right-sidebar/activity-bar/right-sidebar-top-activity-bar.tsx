@@ -59,7 +59,11 @@ export function RightSidebarTopActivityBar({
     [topActivityLayout.visibleItems]
   )
   const tabs = (
-    <SortableContext items={visibleItemIds} strategy={horizontalListSortingStrategy}>
+    <SortableContext
+      items={visibleItemIds}
+      strategy={horizontalListSortingStrategy}
+      disabled={topActivityLayout.fixedOrder}
+    >
       {topActivityLayout.visibleItems.map((item) => (
         <SortableActivityButton
           key={item.id}
@@ -76,7 +80,10 @@ export function RightSidebarTopActivityBar({
   const overflowItems = hiddenActiveItem
     ? [...topActivityLayout.overflowItems, hiddenActiveItem]
     : topActivityLayout.overflowItems
-  const stripItemIds = new Set(topActivityLayout.visibleItems.map((item) => item.id))
+  // A fixed strip offers no Move items: with no strip ids, no tab has a neighbour to step past.
+  const stripItemIds = new Set(
+    topActivityLayout.fixedOrder ? [] : topActivityLayout.visibleItems.map((item) => item.id)
+  )
   const overflowMenu = overflowItems.length > 0 && (
     <TopActivityOverflowMenu
       items={overflowItems}
