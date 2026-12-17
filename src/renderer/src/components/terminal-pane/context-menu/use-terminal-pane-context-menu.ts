@@ -18,7 +18,6 @@ import { resetTerminalInputModes } from '../input/terminal-input-mode-reset'
 import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 
 type TerminalMenuState = {
-  onQuote: ReturnType<typeof useTerminalContextMenuTrigger>['onQuote']
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
@@ -116,10 +115,8 @@ export function useTerminalPaneContextMenu({
     menuOpenedAtRef,
     onContextMenuCapture,
     onMouseDownCapture,
-    onQuote,
     onPaneTitleContextMenu
   } = useTerminalContextMenuTrigger({
-    tabId,
     managerRef,
     containerRef,
     contextPaneIdRef,
@@ -229,7 +226,6 @@ export function useTerminalPaneContextMenu({
     onContextMenuCapture,
     onMouseDownCapture,
     onPaneTitleContextMenu,
-    onQuote,
     onCopy,
     onSelectAll,
     onCopyTerminalId,

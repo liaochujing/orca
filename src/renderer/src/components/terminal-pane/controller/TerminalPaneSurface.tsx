@@ -247,7 +247,6 @@ export function TerminalPaneSurface({
             onSelectAll={contextMenu.onSelectAll}
             draftPane={contextMenu.menuPane}
             draftTab={tabId}
-            onQuote={contextMenu.onQuote}
             onPaste={() => void contextMenu.onPaste()}
             onSplitRight={contextMenu.onSplitRight}
             onSplitDown={contextMenu.onSplitDown}

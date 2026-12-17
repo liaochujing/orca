@@ -176,7 +176,7 @@ function Editor({
   )
 }
 
-export async function editTerminalDraft(target: TerminalTarget | null, addition?: string) {
+export async function editTerminalDraft(target: TerminalTarget | null) {
   if (!target || !target.current()) {
     toast.error(desktopCopy('offline'))
     return false
@@ -191,11 +191,6 @@ export async function editTerminalDraft(target: TerminalTarget | null, addition?
     desktopCopy('editor'),
     `${target.title} · ${desktopCopy('draftHint')}`,
     (finish) => {
-      if (addition) {
-        draft.text = [draft.text, addition].filter(Boolean).join('\n')
-        draft.start = draft.text.length
-        draft.end = draft.start
-      }
       drafts.set(key, draft)
       opened = true
       return <Editor target={target} draft={draft} finish={finish} lock={lock} />

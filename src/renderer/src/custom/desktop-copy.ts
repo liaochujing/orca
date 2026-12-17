@@ -78,27 +78,6 @@ const entries = {
     '已定位标签，请切换到目标窗口。',
     'Tab selected. Switch to the destination window.'
   ],
-  missingTerminals: [
-    '同一工作区中没有其它在线终端。请先打开目标终端。',
-    'No other live terminals here. Open another terminal in this workspace first.'
-  ],
-  partial: [
-    '部分窗口未响应，请稍后重新打开。',
-    'Some windows did not respond. Reopen this menu to retry.'
-  ],
-  size: ['请选择非空文本，最多 128 K 字符', 'Select up to 128K characters'],
-  quote: ['引用到其他终端', 'Quote in another terminal'],
-  pasteQuote: [
-    '未检测到选区。可在下方粘贴要引用的文字，或按 Esc 返回终端重新选择。',
-    'No selection found. Paste the text below or press Esc to select it in the terminal.'
-  ],
-  quoteText: ['要引用的文字', 'Text to quote'],
-  chooseTerminal: ['选择目标终端', 'Choose destination terminal'],
-  quoteMenu: ['引用到其他终端…', 'Quote in another terminal…'],
-  quoteHelp: ['追加到目标草稿，不会自动发送', 'Append to the destination draft without sending'],
-  sourceChanged: ['来源已变更，请重新选择', 'Source changed. Select again.'],
-  noAck: ['未收到确认，请检查目标草稿。', 'No confirmation. Check the destination draft.'],
-  targetBusy: ['终端已变更或正在编辑，请稍后重试。', 'Terminal changed or busy. Try again.'],
   editor: ['编辑终端输入', 'Edit terminal input'],
   editMenu: ['编辑终端输入…', 'Edit terminal input…'],
   draft: ['终端草稿', 'Terminal draft'],

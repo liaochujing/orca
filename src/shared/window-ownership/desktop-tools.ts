@@ -11,14 +11,6 @@ export type DeskWindow = {
   bounds: WindowBoundsRect
   maximized: boolean
 }
-export type DeskTerminal = {
-  id: string
-  tabId: string
-  leafId: string
-  host: ExecutionHostId
-  worktreeId: string
-  title: string
-}
 export type DeskLocation = {
   key: string
   worktreeId: string
@@ -53,9 +45,7 @@ export type DeskQuery =
   | { kind: 'move'; location: DeskLocation; destination: string }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
-  | { kind: 'terminals'; worktreeId: string; host: ExecutionHostId }
-  | { kind: 'quote'; target: DeskTerminal; text: string }
-export type DeskAnswer = DeskTerminal[] | boolean | DeskView | DeskLayout
+export type DeskAnswer = boolean | DeskView | DeskLayout
 export type DeskMessage =
   | { id: string; query: DeskQuery; expiresAt: number }
   | { id: string; answer: DeskAnswer }

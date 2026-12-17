@@ -4,7 +4,6 @@ import {
   openDeskLayouts,
   nextDeskTask,
   deskReturn,
-  startQuote,
   openDraft
 } from '@/custom/desk-actions'
 import { installInputCue } from './input-cue'
@@ -47,7 +46,7 @@ export function useDeskShortcuts() {
         return
       }
       if (
-        !/^F(?:[4-9]|10)$/.test(e.key) ||
+        !/^F(?:[5-9]|10)$/.test(e.key) ||
         document.querySelector(
           '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]'
         )
@@ -82,7 +81,7 @@ export function useDeskShortcuts() {
         }
         return
       }
-      if (e.key === 'F4' || e.key === 'F8') {
+      if (e.key === 'F8') {
         const target = liveTerminals().find((t) =>
           t.pane.container.contains(document.activeElement)
         )
@@ -91,11 +90,7 @@ export function useDeskShortcuts() {
         }
         e.preventDefault()
         e.stopImmediatePropagation()
-        if (e.key === 'F4') {
-          startQuote(target)
-        } else {
-          openDraft(target)
-        }
+        openDraft(target)
       }
     }
     const removeCue = installInputCue()

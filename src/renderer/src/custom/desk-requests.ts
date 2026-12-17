@@ -5,11 +5,7 @@ import type {
   DeskMessage
 } from '../../../shared/window-ownership/desktop-tools'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
-export type {
-  DeskWindow,
-  DeskTerminal,
-  DeskQuery
-} from '../../../shared/window-ownership/desktop-tools'
+export type { DeskWindow, DeskQuery } from '../../../shared/window-ownership/desktop-tools'
 const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | null) => void }>()
 async function executeDeskQuery(query: DeskQuery): Promise<DeskAnswer> {
   switch (query.kind) {
@@ -21,9 +17,6 @@ async function executeDeskQuery(query: DeskQuery): Promise<DeskAnswer> {
     case 'snapshot':
     case 'visit':
       return (await import('./desk-navigation')).navigationQuery(query)
-    case 'quote':
-    case 'terminals':
-      return (await import('./QuoteMenu')).answerTerminalQuery(query)
   }
 }
 export function listenDeskRequests() {
