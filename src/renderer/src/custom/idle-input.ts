@@ -97,6 +97,13 @@ export function observeDeskChatCommand(
   )
 }
 
+/** A line the draft box submitted outside the input path starts the next line empty. */
+export function endDeskLine(pane: string): void {
+  if (desktopLiteAvailable) {
+    put(prefixes, pane, 0)
+  }
+}
+
 export function observeDeskTerminalInput(pane: string, data: string): void {
   if (!desktopLiteAvailable || !data) {
     return

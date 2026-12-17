@@ -1,4 +1,4 @@
-import { holdDeskDraft, markDeskInput } from '@/custom/idle-input'
+import { endDeskLine, holdDeskDraft, markDeskInput } from '@/custom/idle-input'
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useAppStore } from '@/store/index'
 import { panelLock } from '@/custom/desk-actions'
@@ -119,6 +119,9 @@ function Editor({
     try {
       // A sent /clear is judged by the terminal's own input path, which knows what was on the line.
       await deliver(target, text, submit)
+      if (submit) {
+        endDeskLine(scope)
+      }
       drafts.delete(target.pane.terminal)
       holdDeskDraft(scope, target.ptyId, '')
       finish(true)

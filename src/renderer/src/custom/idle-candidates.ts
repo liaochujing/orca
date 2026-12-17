@@ -27,7 +27,7 @@ import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floati
 import { locationOf } from './desk-navigation'
 import { deskProject } from './desk-workspace'
 import { deskDraftHeld, inputBoundary } from './idle-input'
-import { idleStart } from './idle-state'
+import { idleStart, openedWithCommand } from './idle-state'
 
 export type Candidate = {
   item: IdleSession
@@ -37,6 +37,8 @@ export type Candidate = {
   pty?: string
   environment?: string
   agent?: string
+  /** Opened to run a command; only an explicit batch may close it. */
+  startup?: boolean
 }
 
 function emptyDraft(scope: string) {
@@ -160,7 +162,9 @@ function terminal(tab: Tab) {
     version: entry?.updatedAt,
     pty,
     environment: remote?.environmentId ?? undefined,
-    agent: entry?.agentType
+    agent: entry?.agentType,
+    // A startup command can run inside the shell, where no process proof can see it.
+    startup: openedWithCommand(record)
   }
 }
 
@@ -204,6 +208,7 @@ export function candidate(tab: Tab, now = Date.now()): Candidate | null {
   }
   const pty = 'pty' in info && typeof info.pty === 'string' ? info.pty : undefined
   const agent = 'agent' in info && typeof info.agent === 'string' ? info.agent : undefined
+  const startup = 'startup' in info && info.startup === true
   const knownGroup = state.groupsByWorktree[tab.worktreeId]?.find((g) => g.id === tab.groupId)
   // The floating panel shows its tabs over any project, so count them as on screen.
   const visible =
@@ -242,6 +247,7 @@ export function candidate(tab: Tab, now = Date.now()): Candidate | null {
     },
     pty,
     environment: info.environment,
-    agent
+    agent,
+    startup
   }
 }

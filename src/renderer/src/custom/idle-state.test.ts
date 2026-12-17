@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   idleStart,
   noInputSinceOpenOrClear,
+  openedWithCommand,
   processAllowsClose,
   readClearInput
 } from './idle-state'
@@ -61,4 +62,12 @@ it('closes only a proven idle shell, never on a bare no-children read', () => {
   expect(processAllowsClose(cli, false, 'claude')).toBe(true)
   expect(processAllowsClose(cli, true, 'claude')).toBe(false)
   expect(processAllowsClose(cli, false, 'codex')).toBe(false)
+})
+
+it('treats quick commands and agent launches as work an automatic close must not judge', () => {
+  expect(openedWithCommand({})).toBe(false)
+  expect(openedWithCommand({ quickCommandLabel: null })).toBe(false)
+  expect(openedWithCommand({ quickCommandLabel: 'Watch API' })).toBe(true)
+  expect(openedWithCommand({ launchAgent: 'claude' })).toBe(true)
+  expect(openedWithCommand({ agentLaunchPane: { leafId: 'leaf' } })).toBe(true)
 })

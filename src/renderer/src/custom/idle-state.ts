@@ -73,3 +73,12 @@ export function processAllowsClose(
   const foreground = process.foregroundProcess?.toLowerCase().replace(/\.exe$/, '')
   return !automatic && !!agent && !!foreground && foreground === agent.toLowerCase()
 }
+
+/** Quick commands and agent launches start work the shell may run in-process. */
+export function openedWithCommand(record: {
+  quickCommandLabel?: string | null
+  launchAgent?: unknown
+  agentLaunchPane?: unknown
+}): boolean {
+  return Boolean(record.quickCommandLabel || record.launchAgent || record.agentLaunchPane)
+}

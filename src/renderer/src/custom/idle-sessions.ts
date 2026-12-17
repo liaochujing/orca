@@ -105,7 +105,7 @@ export async function closeIdle(
     return false
   }
   const original = current(item)
-  if (!original || (automatic && original.item.visible)) {
+  if (!original || (automatic && (original.item.visible || original.startup))) {
     return false
   }
   closing.add(item.identity)
@@ -215,6 +215,7 @@ export async function closeBackgroundIdle(enabled: () => boolean) {
     }
     if (
       c.item.visible ||
+      c.startup ||
       (c.item.kind === 'agent-session' && c.environment) ||
       refused.has(c.item.identity)
     ) {
