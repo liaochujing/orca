@@ -72,8 +72,9 @@ if git rebase --onto "$TARGET_COMMIT" "$OLD_BASE_COMMIT" custom; then
   echo "  2. Install updated deps (if lockfile changed): pnpm install --frozen-lockfile"
   echo "  3. Typecheck touched areas: pnpm tc:node && pnpm tc:web"
   echo "  4. Push updated fork branch: git push --force-with-lease origin custom"
-  echo "  5. Upgrade official Windows Orca + WSL orca-server to ${TARGET_TAG}, then run:"
-  echo "       ./scripts/custom/build-win-patch.sh"
+  echo "  5. Build full cross-version Windows package (auto-downloads & caches official ${TARGET_TAG} binaries once):"
+  echo "       ./scripts/custom/build-win-patch.sh --portable-dir /mnt/d/Orca/Updates"
+  echo "     (Also remember to upgrade WSL orca-server to ${TARGET_TAG} so desktop & server protocols match.)"
 else
   echo ""
   echo "[WARN] Rebase stopped due to conflicts."

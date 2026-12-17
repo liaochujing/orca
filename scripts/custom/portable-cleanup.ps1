@@ -1,10 +1,10 @@
-# Embedded by portable_win_patch.py. Only inspect old packages as data.
+﻿# Embedded by portable_win_patch.py. Only inspect old packages as data.
 function Get-OlderOrcaPackage([IO.FileInfo]$file) {
     if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
     if ($file.Name -cnotmatch '^Orca-Windows-(\d+\.\d+\.\d+)-custom-([a-f0-9]{10})\.zip$') { return }
     $tag = $Matches[1]
     $id = $Matches[2]
-    if ([version]$tag -gt [version]$version -or $archiveHash.StartsWith($id)) { return }
+    if ([version]$tag -gt [version]$version -or $archiveHash.StartsWith($id, [StringComparison]::OrdinalIgnoreCase)) { return }
 
     $sum = "$($file.FullName).sha256"
     if (Test-Path -LiteralPath $sum) {
