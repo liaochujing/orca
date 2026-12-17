@@ -10,6 +10,7 @@ export type DeskWindow = {
   area: WindowBoundsRect
   bounds: WindowBoundsRect
   maximized: boolean
+  minimized?: boolean
 }
 export type DeskLocation = {
   key: string
@@ -30,7 +31,15 @@ export type DeskTask = {
   since: number
 }
 export type DeskGroup = { id: string; color?: string; active: string | null; tabs: DeskLocation[] }
+export type DeskTab = {
+  location: DeskLocation
+  project: string
+  lastFocusedAt: number
+  visible: boolean
+  kind: string
+}
 export type DeskView = {
+  tabs: DeskTab[]
   tasks: DeskTask[]
   current: DeskLocation | null
   project: string

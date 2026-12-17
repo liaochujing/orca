@@ -29,7 +29,8 @@ export function registerDesktopTools(
           screen: display.bounds,
           area: display.workArea,
           bounds,
-          maximized: win.isMaximized()
+          maximized: win.isMaximized(),
+          minimized: win.isMinimized()
         }
       })
   })

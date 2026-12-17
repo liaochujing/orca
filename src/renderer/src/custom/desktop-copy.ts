@@ -7,7 +7,21 @@ const entries = {
   overview: ['总览', 'Overview'],
   layout: ['布局', 'Layouts'],
   nextTask: ['下一项', 'Next waiting agent'],
-  queue: ['队列', 'Queue'],
+  sessions: ['会话列表', 'Sessions'],
+  windowMap: ['窗口图', 'Window map'],
+  mapHelp: [
+    '按 1–9 定位分屏，或在同一工作区的窗口间移动标签。',
+    'Jump with 1–9 or move tabs between windows of the same workspace.'
+  ],
+  hidden: ['后台', 'Background'],
+  onscreen: ['当前显示', 'On screen'],
+  everything: ['全部', 'All'],
+  chat: ['聊天', 'Chat'],
+  tab: ['标签', 'Tab'],
+  findSession: [
+    '搜索项目、会话标题、Agent 或最近消息',
+    'Search projects, titles, agents or recent messages'
+  ],
   back: ['返回', 'Return'],
   attention: ['待处理', 'Needs you'],
   working: ['运行中', 'Working'],
@@ -45,11 +59,11 @@ const entries = {
   moveHere: ['移到此处', 'Move here'],
   inactive: ['没有活动工作区', 'No active workspace'],
   windowRetry: ['窗口未响应，正在重试…', 'Window unavailable. Retrying…'],
-  overviewTitle: ['多屏总览', 'Mission Control'],
-  overviewMenu: ['多屏总览…', 'Mission Control…'],
+  overviewTitle: ['会话总览', 'Session overview'],
+  overviewMenu: ['会话总览…', 'Session overview…'],
   overviewHelp: [
-    '点击标签或按 1–9 定位分屏。拖动标签到同一项目的其他窗口，按 Esc 退出。',
-    'Click a tab or press 1–9 to jump to a pane. Drag a tab to another window of the same workspace. Esc closes this view.'
+    '跨窗口查找未显示的标签和项目。点击进入会话，或在搜索框用上下键选择、回车打开。',
+    'Find tabs across windows and projects. Click a row or use the arrow keys and Enter in search.'
   ],
   viewWindow: ['查看窗口', 'View window'],
   loadingError: [
@@ -57,15 +71,10 @@ const entries = {
     'Some windows did not respond. Refreshing automatically.'
   ],
   noSessions: ['没有匹配的会话', 'No matching sessions'],
-  tasks: ['Agent 队列', 'Agent queue'],
-  tasksHelp: [
-    '待处理按等待时间排序。选择会话可直接定位，返回键会保留最初的位置。',
-    'Longest waits come first. Select a session to open it. Return takes you back to your starting point.'
-  ],
   changed: ['当前位置已改变，请重试', 'Selection changed. Try again.'],
   noResponse: [
-    '有窗口未响应，请打开队列查看。',
-    'Some windows did not respond. Open the queue to check.'
+    '有窗口未响应，请打开总览查看。',
+    'Some windows did not respond. Open the overview to check.'
   ],
   noMore: ['没有其他待处理的 Agent', 'No other agents need you'],
   unavailable: ['无法读取窗口状态', 'Could not read window status'],

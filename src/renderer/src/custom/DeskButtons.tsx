@@ -1,8 +1,7 @@
 import { useDeskCopy } from '@/custom/desktop-copy'
-import { openDeskMap, openDeskLayouts, openDeskQueue, deskReturn } from '@/custom/desk-actions'
-import { Laptop, Network, Undo2, ListChecks, PanelsTopLeft, Monitor } from 'lucide-react'
+import { openDeskMap, openDeskLayouts, deskReturn } from '@/custom/desk-actions'
+import { Laptop, Network, Undo2, PanelsTopLeft, Monitor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAgentBucketCounts'
 import { Badge } from '@/components/ui/badge'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -52,7 +51,6 @@ function WorkspaceHostBadge() {
 function Controls() {
   const word = useDeskCopy()
   const back = useOrigin()
-  const counts = useAgentBucketCounts()
   return (
     <div className="flex items-center gap-1">
       <WorkspaceHostBadge />
@@ -63,21 +61,6 @@ function Controls() {
       <Button variant="ghost" size="xs-compact" onClick={() => openDeskLayouts()}>
         <PanelsTopLeft className="size-3.5" />
         {word('layout')}
-      </Button>
-      <Button
-        size="xs-compact"
-        variant="ghost"
-
-        onClick={() => openDeskQueue()}
-      >
-        <ListChecks className="size-3.5" />
-        {counts.attention ? (
-          <span className="text-agent-question-text">
-            {word('attention')} {counts.attention}
-          </span>
-        ) : (
-          word('queue')
-        )}
       </Button>
       {back && (
         <Button size="xs-compact" variant="ghost" onClick={() => deskReturn()}>

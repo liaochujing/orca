@@ -1,5 +1,5 @@
 import { desktopCopy } from '@/custom/desktop-copy'
-import { selectActiveProjectBadgeInfo } from '@/app-shell/chrome/CollapsedSidebarProjectBadge'
+import { deskProject, visibleLayout } from './desk-workspace'
 import { resolveSplitPaneAccentsByGroupId } from '@/components/tab-group/panel/split-pane-accent-colors'
 import { groupIds } from './layout-model'
 import { shownLayout } from './window-arrangement'
@@ -23,6 +23,7 @@ import type {
   DeskQuery,
   DeskView,
   DeskTask,
+  DeskTab,
   DeskWindow
 } from '../../../shared/window-ownership/desktop-tools'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
@@ -123,9 +124,8 @@ export function taskSnapshot(): DeskView {
     })
   }
   const id = state.activeWorktreeId
-  const info = selectActiveProjectBadgeInfo(state)
-  const project = info ? [info.projectName, info.subLabel].filter(Boolean).join(' / ') : 'Orca'
-  const raw = id ? state.layoutByWorktree[id] : null
+  const project = deskProject(id)
+  const raw = id ? visibleLayout(id) : null
   const tree = id && raw ? shownLayout(id, raw) : undefined
   const palette = resolveSplitPaneAccentsByGroupId(tree)
   const groups = id
@@ -144,7 +144,27 @@ export function taskSnapshot(): DeskView {
     const order = groupIds(tree)
     groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
   }
-  return { tasks, current: currentLocation(), project, tree, groups }
+  const tabs: DeskTab[] = []
+  const visible = new Set(groups.map((group) => group.active))
+  for (const [workspace, entries] of Object.entries(state.unifiedTabsByWorktree)) {
+    if (!entries?.length) {
+      continue
+    }
+    const name = workspace === id ? project : deskProject(workspace)
+    for (const tab of entries) {
+      const location = locationOf(tab)
+      if (location) {
+        tabs.push({
+          location,
+          project: name,
+          kind: tab.contentType,
+          lastFocusedAt: tab.lastFocusedAt ?? tab.createdAt,
+          visible: state.activeView === 'terminal' && workspace === id && visible.has(tab.id)
+        })
+      }
+    }
+  }
+  return { tasks, tabs, current: currentLocation(), project, tree, groups }
 }
 export function samePlace(a: DeskLocation | null, b: DeskLocation | null) {
   return (
@@ -153,6 +173,7 @@ export function samePlace(a: DeskLocation | null, b: DeskLocation | null) {
     a.key === b.key &&
     a.worktreeId === b.worktreeId &&
     a.tabId === b.tabId &&
+    a.createdAt === b.createdAt &&
     a.host === b.host &&
     (!a.leafId || !b.leafId || a.leafId === b.leafId)
   )
