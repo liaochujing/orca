@@ -7,8 +7,9 @@ import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 const marks = new Map<string, number>()
 const prefixes = new Map<string, number>()
 const key = 'orca.custom.idleInput.v1:'
-// How much of `/clear` the current line holds (-1: something else). A number only, so another
-// window or the next run picks the line up where it was instead of guessing.
+// Whether the current line is known empty (0) or holds something (-1), so another window or the
+// next run picks the line up instead of guessing. A half-typed /clear is not carried over: another
+// device may have edited the line meanwhile. A number only, never text.
 const lineKey = 'orca.custom.idleLine.v1:'
 const limit = 2048
 function put(map: Map<string, number>, scope: string, value: number) {
@@ -53,8 +54,11 @@ function lineOf(pane: string): number {
   try {
     const stored = window.localStorage.getItem(lineKey + pane)
     const prefix = stored === null ? Number.NaN : Number(stored)
-    if (Number.isInteger(prefix) && prefix >= -1 && prefix <= 6) {
+    if (prefix === 0 || prefix === -1) {
       return prefix
+    }
+    if (Number.isInteger(prefix) && prefix > 0 && prefix <= 6) {
+      return -1
     }
   } catch {
     // Fall through to what the input mark can tell.

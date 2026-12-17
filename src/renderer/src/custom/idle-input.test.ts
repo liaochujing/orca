@@ -75,6 +75,8 @@ describe('desk input marks', () => {
   it('carries the line to another window or the next run', async () => {
     observeDeskTerminalInput('tab-h:leaf', 'ls\r')
     observeDeskTerminalInput('tab-i:leaf', 'echo ')
+    // Half a /clear is not trusted later: another device may have changed the line.
+    observeDeskTerminalInput('tab-j:leaf', '/cle')
     vi.resetModules()
     // A fresh module is what another window or the next start sees: only storage survives.
     const next = await import('./idle-input')
@@ -82,6 +84,8 @@ describe('desk input marks', () => {
     expect(next.inputBoundary('tab-h:leaf')).toBeGreaterThan(0)
     next.observeDeskTerminalInput('tab-i:leaf', '/clear\r')
     expect(next.inputBoundary('tab-i:leaf')).toBe(0)
+    next.observeDeskTerminalInput('tab-j:leaf', 'ar\r')
+    expect(next.inputBoundary('tab-j:leaf')).toBe(0)
   })
 
   it('records only the masked shape of bytes nobody typed, a few per pane', () => {
