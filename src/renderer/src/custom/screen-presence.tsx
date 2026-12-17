@@ -6,10 +6,13 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-ide
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { deskWindows, type DeskWindow } from './desk-requests'
 import { useSidebarCopy } from './sidebar-copy'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
-// Each window of this client publishes what it shows; `storage` events carry it to the others, so the
-// sidebar badges update without polling. localStorage is per computer, matching the overview's scope.
-const KEY = 'orca.custom.screen-presence.v1'
+// Each window of this client writes only its own key; `storage` events carry it to the others, so
+// the sidebar badges update without polling and windows never overwrite each other's records.
+// localStorage is per computer, matching the overview's scope.
+const PREFIX = 'orca.custom.screen-presence.v2:'
+const LEGACY_KEY = 'orca.custom.screen-presence.v1'
 
 type Presence = {
   worktreeId: string
@@ -26,26 +29,38 @@ let cache: PresenceMap | null = null
 const listeners = new Set<() => void>()
 let listening = false
 
+function storedKeys(): string[] {
+  const keys: string[] = []
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index)
+    if (key?.startsWith(PREFIX)) {
+      keys.push(key)
+    }
+  }
+  return keys
+}
+
 function read(): PresenceMap {
   if (cache) {
     return cache
   }
+  const next: PresenceMap = {}
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? '{}')
-    cache = parsed && typeof parsed === 'object' ? (parsed as PresenceMap) : {}
+    for (const key of storedKeys()) {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null')
+      if (parsed && typeof parsed === 'object') {
+        next[key.slice(PREFIX.length)] = parsed as Presence
+      }
+    }
   } catch {
-    cache = {}
+    // Unreadable storage: show no badges rather than stale ones.
   }
+  cache = next
   return cache
 }
 
-function write(next: PresenceMap): void {
-  cache = next
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(next))
-  } catch {
-    // Storage unavailable: badges simply stay local to this window.
-  }
+function changed(): void {
+  cache = null
   for (const listener of listeners) {
     listener()
   }
@@ -55,11 +70,8 @@ function subscribe(listener: () => void): () => void {
   if (!listening) {
     listening = true
     window.addEventListener('storage', (event) => {
-      if (event.key === KEY) {
-        cache = null
-        for (const each of listeners) {
-          each()
-        }
+      if (event.key === null || event.key.startsWith(PREFIX)) {
+        changed()
       }
     })
   }
@@ -78,29 +90,39 @@ async function publish(worktreeId: string | null, hostId: string | null): Promis
   if (!own) {
     return
   }
-  const live = new Set(windows.map((win) => win.key))
-  const next: PresenceMap = {}
-  for (const [key, value] of Object.entries(read())) {
-    if (key !== self && live.has(key)) {
-      next[key] = value
+  const live = new Set(windows.map((win) => PREFIX + win.key))
+  try {
+    window.localStorage.removeItem(LEGACY_KEY)
+    for (const key of storedKeys()) {
+      if (!live.has(key)) {
+        window.localStorage.removeItem(key)
+      }
     }
-  }
-  if (worktreeId) {
-    next[self] = {
-      worktreeId,
-      hostId,
-      display: own.display,
-      sx: own.screen.x,
-      sy: own.screen.y,
-      minimized: own.minimized === true
+    if (worktreeId) {
+      const entry: Presence = {
+        worktreeId,
+        hostId,
+        display: own.display,
+        sx: own.screen.x,
+        sy: own.screen.y,
+        minimized: own.minimized === true
+      }
+      window.localStorage.setItem(PREFIX + self, JSON.stringify(entry))
+    } else {
+      window.localStorage.removeItem(PREFIX + self)
     }
+  } catch {
+    // Storage unavailable: badges simply stay local to this window.
   }
-  write(next)
+  changed()
 }
 
-/** Mounted once per window: keeps this window's entry current. */
+/** Mounted once per window: keeps this window's own record current. */
 export function ScreenPresencePublisher(): null {
-  const worktreeId = useAppStore((s) => s.activeWorktreeId)
+  // Only a workspace actually on screen counts, not one kept selected behind Settings or a creation sheet.
+  const worktreeId = useAppStore((s) =>
+    s.activeWorktreeId && selectWorkspaceShown(s, s.activeWorktreeId) ? s.activeWorktreeId : null
+  )
   const hostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   useEffect(() => {
     if (!window.api?.ownership?.deskWindows) {
@@ -112,9 +134,11 @@ export function ScreenPresencePublisher(): null {
       timer = setTimeout(() => void publish(worktreeId, hostId), 400)
     }
     const leave = (): void => {
-      const rest = { ...read() }
-      delete rest[currentWindowKey()]
-      write(rest)
+      try {
+        window.localStorage.removeItem(PREFIX + currentWindowKey())
+      } catch {
+        // Nothing to clean up.
+      }
     }
     schedule()
     window.addEventListener('focus', schedule)
