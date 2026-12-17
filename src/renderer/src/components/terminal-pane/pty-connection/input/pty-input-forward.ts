@@ -109,7 +109,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
             // Why: rejected writes use transport recovery and must not arm a parser probe.
             session.markAcceptedTerminalInputSent()
             session.observeAcceptedShellCommandInput(data)
-            session.observeAcceptedTerminalInput(data, acknowledgedIntent)
+            session.observeAcceptedTerminalInput(data, acknowledgedIntent, wasUserInput)
             const immediateResult = session.interruptInference.observeInputIntent(
               acknowledgedIntent,
               interruptStatusBaseline,
@@ -138,7 +138,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
         }
         session.markAcceptedTerminalInputSent()
         session.observeAcceptedShellCommandInput(data)
-        session.observeAcceptedTerminalInput(data, intent)
+        session.observeAcceptedTerminalInput(data, intent, wasUserInput)
       } else {
         session.requestRecoveryForUndeliverableInput()
       }
@@ -156,7 +156,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       session.predictiveEcho?.onUserInput(data, wasUserInput)
       session.markAcceptedTerminalInputSent()
       session.observeAcceptedShellCommandInput(data)
-      session.observeAcceptedTerminalInput(data)
+      session.observeAcceptedTerminalInput(data, null, wasUserInput)
       session.observeSentTerminalInputIntent(data)
     } else {
       session.predictiveEcho?.onBoundaryInput()

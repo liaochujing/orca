@@ -1,5 +1,7 @@
+import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { desktopLiteAvailable } from './desktop-lite'
 import { readClearInput } from './idle-state'
+import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 // A zero permanently disqualifies normal input until another clear. Never store input text.
 const marks = new Map<string, number>()
@@ -104,11 +106,83 @@ export function endDeskLine(pane: string): void {
   }
 }
 
+/** A path dropped or inserted straight into the PTY ends any `/clear` typed so far on that line. */
+export function invalidateDeskLine(pane: string): void {
+  if (!desktopLiteAvailable) {
+    return
+  }
+  put(prefixes, pane, -1)
+  markDeskInput(pane, 0)
+}
+
+export function invalidateDeskLineForLeaf(tabId: string, leafId: string): void {
+  try {
+    invalidateDeskLine(makePaneKey(tabId, leafId))
+  } catch {
+    // A malformed pane key has no line to track.
+  }
+}
+
 export function observeDeskTerminalInput(pane: string, data: string): void {
   if (!desktopLiteAvailable || !data) {
     return
   }
-  const result = readClearInput(prefixes.get(pane) ?? 0, data)
+  // Another window or an earlier run may have left a half-typed line; only a pane never typed in,
+  // or one whose last input was a /clear, is known to start empty here.
+  const start = prefixes.get(pane) ?? (inputBoundary(pane) === 0 ? -1 : 0)
+  const result = readClearInput(start, data)
   put(prefixes, pane, result.prefix)
   markDeskInput(pane, result.cleared ? Date.now() : 0)
+}
+
+// Bytes the program asked xterm for, which no one typed and the reply matcher missed. The host
+// counts unmatched bytes as input, so their shape (digits masked) tells which reply to teach it.
+const untypedSeen = new Map<string, number>()
+let untypedTotal = 0
+/**
+ * Escape structure only: digits become #, letters a, anything else outside ASCII *. A letter
+ * that ends a sequence (before ESC, BEL or the end) stays, since it names the reply. Text that
+ * does not start with ESC is never shown, only its length.
+ */
+export function untypedInputShape(data: string): string {
+  if (!data.startsWith('\x1b')) {
+    return `text:${data.length}`
+  }
+  const head = data.slice(0, 48)
+  let shape = ''
+  for (let i = 0; i < head.length; i += 1) {
+    const c = head[i]!
+    const code = c.charCodeAt(0)
+    const next = head[i + 1]
+    const ends = next === undefined || next === '\x1b' || next === '\x07'
+    shape +=
+      code === 0x1b
+        ? 'E'
+        : code < 0x20 || code === 0x7f
+          ? '^'
+          : code > 0x7e
+            ? '*'
+            : /[0-9]/.test(c)
+              ? '#'
+              : /[A-Za-z]/.test(c)
+                ? ends && i > 0
+                  ? c
+                  : 'a'
+                : c
+  }
+  return data.length > 48 ? `${shape}…` : shape
+}
+
+export function noteUntypedDeskInput(pane: string, data: string): void {
+  const seen = untypedSeen.get(pane) ?? 0
+  if (!desktopLiteAvailable || !data || seen >= 5 || untypedTotal >= 50) {
+    return
+  }
+  put(untypedSeen, pane, seen + 1)
+  untypedTotal += 1
+  recordRendererCrashBreadcrumb('desk_untyped_input', {
+    pane: pane.slice(-12),
+    length: data.length,
+    shape: untypedInputShape(data)
+  })
 }

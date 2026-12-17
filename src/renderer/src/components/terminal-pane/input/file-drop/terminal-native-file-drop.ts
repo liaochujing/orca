@@ -9,6 +9,7 @@ import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+import { invalidateDeskLineForLeaf } from '@/custom/idle-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
   reportUnpastedTerminalDropUploads
@@ -272,6 +273,7 @@ export async function pasteResolvedDropPaths(
   }
   if (writeResult.sentAnyPath) {
     recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
+    invalidateDeskLineForLeaf(args.tabId, args.pane.leafId)
     if (
       args.previewPaths &&
       getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)

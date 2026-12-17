@@ -17,6 +17,7 @@ import {
   toLocalWslDropPath
 } from '@/components/terminal-pane/input/file-drop/terminal-drop-local-wsl'
 import { recordTerminalUserInputForLeaf } from '@/components/terminal-pane/input/terminal-input-activity'
+import { invalidateDeskLineForLeaf } from '@/custom/idle-input'
 import { isWslShellOverride } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { PtyTransport } from '@/components/terminal-pane/pty-transport/pty-transport-types'
@@ -177,6 +178,7 @@ export async function insertPathIntoTerminal(
   showTerminalDropWriteFailure(result.failureReason)
   if (result.sentAnyPath) {
     recordTerminalUserInputForLeaf(target.context.tabId, target.pane.leafId)
+    invalidateDeskLineForLeaf(target.context.tabId, target.pane.leafId)
   }
   if (result.targetCurrent) {
     target.pane.terminal.focus()
