@@ -16,6 +16,9 @@ type ReplyFileLink = {
 
 const parser = unified().use(remarkParse)
 const MAX_LABEL_ROWS = 12
+const MAX_REMEMBERED_LABELS = 128
+const MAX_LABEL_LENGTH = 512
+const MAX_HREF_LENGTH = 2048
 
 function labelText(node: Nodes): string {
   if (node.type === 'text' || node.type === 'inlineCode') {
@@ -24,13 +27,18 @@ function labelText(node: Nodes): string {
   return 'children' in node ? node.children.map(labelText).join('') : ''
 }
 
-function replyFileTargets(message: string, previousReply?: string): Map<string, string | null> {
+type ReplyTargets = Map<string, string | null>
+
+function mergeTarget(targets: ReplyTargets, label: string, href: string | null): void {
+  const previous = targets.get(label)
+  targets.set(label, previous === undefined || previous === href ? href : null)
+}
+
+function replyFileTargets(message: string, previousReply?: string): ReplyTargets {
   const targets = new Map<string, string | null>()
   function visit(node: Nodes): void {
     if (node.type === 'link') {
-      const label = labelText(node)
-      const previous = targets.get(label)
-      targets.set(label, previous === undefined || previous === node.url ? node.url : null)
+      mergeTarget(targets, labelText(node), node.url)
     } else if ('children' in node) {
       node.children.forEach(visit)
     }
@@ -142,42 +150,128 @@ function labelDestination(
   return match ?? null
 }
 
-// The full-screen transcript prints only an underlined label. Its destination lives in the pane's reply.
+function fileDestination(href: string | null) {
+  if (!href || href.startsWith('#') || href.includes('?')) {
+    return null
+  }
+  const target = parseTerminalMarkdownFileHref(href)
+  return target && !/^[\\/]{2}/.test(target.pathText) && !/\p{Cc}/u.test(target.pathText)
+    ? target
+    : null
+}
+
+// The status' previous message lacks source/session metadata. Only retain completions we observed.
+function rememberTarget(
+  history: ReplyTargets,
+  label: string,
+  href: string | null,
+  cwd?: string
+): void {
+  if (label.length > MAX_LABEL_LENGTH) {
+    return
+  }
+  const target = href && href.length <= MAX_HREF_LENGTH ? fileDestination(href) : null
+  // A relative path without the original cwd could open a different file after a cd.
+  const reusable = target && (cwd || /^(?:\/|[A-Za-z]:[\\/])/.test(target.pathText))
+  history.delete(label)
+  history.set(label, reusable ? href : null)
+  if (history.size > MAX_REMEMBERED_LABELS) {
+    const oldest = history.keys().next().value
+    if (oldest !== undefined) {
+      history.delete(oldest)
+    }
+  }
+}
+
+// A Codex transcript keeps the underlined label after the live status moves to the next turn.
 export function createReplyFileLinkReader(
   readStatus: () => AgentStatusEntry | undefined,
-  readBuffer: () => IBuffer
-): (row: number) => ReplyFileLink[] {
-  let cachedMessage: string | undefined
-  let previousReply: string | undefined
-  let targets = new Map<string, string | null>()
-  return (row) => {
-    const buffer = readBuffer()
-    if (buffer.type !== 'alternate') {
-      return []
+  readBuffer: () => IBuffer,
+  readHost?: () => string | null
+) {
+  const remembered: ReplyTargets = new Map()
+  let scope: string | undefined
+  let cached:
+    | { message: string; previous?: string; completed: boolean; targets: ReplyTargets }
+    | undefined
+
+  function refresh(status: AgentStatusEntry | undefined, completedOnly = false): ReplyTargets {
+    const session = status?.providerSession
+    const id = session?.id ?? status?.orcaSessionId ?? status?.firstStateStartedAt
+    const owner =
+      readHost && id != null && status?.agentType === 'codex' && !status.sessionBoundary
+        ? JSON.stringify([
+            readHost(),
+            status.worktreeId,
+            status.connectionId,
+            session?.key,
+            id,
+            session?.cwd
+          ])
+        : undefined
+    if (owner !== scope) {
+      scope = owner
+      remembered.clear()
+      cached = undefined
     }
-    const status = readStatus()
+    const completed = owner !== undefined && status?.state === 'done'
     const message = status?.lastAssistantMessage
     if (
       status?.agentType !== 'codex' ||
       status.sessionBoundary ||
       status.lastAssistantMessageIsToolOutput ||
+      (completedOnly && !completed) ||
       !message?.includes('](')
+    ) {
+      return remembered
+    }
+    const previous = status.lastCompletedAssistantMessage
+    if (
+      cached?.message === message &&
+      cached.previous === previous &&
+      cached.completed === completed
+    ) {
+      return cached.targets
+    }
+    const targets = new Map(remembered)
+    for (const [label, href] of replyFileTargets(message, previous)) {
+      mergeTarget(targets, label, href)
+      if (completed) {
+        rememberTarget(remembered, label, targets.get(label) ?? null, session?.cwd)
+      }
+    }
+    cached = { message, previous, completed, targets }
+    return targets
+  }
+
+  function rememberCompletedReply(): void {
+    refresh(readStatus(), true)
+  }
+
+  function readReplyLinks(row: number): ReplyFileLink[] {
+    const buffer = readBuffer()
+    if (buffer.type !== 'alternate') {
+      return []
+    }
+    const status = readStatus()
+    if (
+      status?.agentType !== 'codex' ||
+      status.sessionBoundary ||
+      status.lastAssistantMessageIsToolOutput
     ) {
       return []
     }
+    const fragments = labelFragments(buffer, row)
+    if (!fragments.length) {
+      return []
+    }
+    const targets = refresh(status)
+    const owner = scope
     const links: ReplyFileLink[] = []
-    for (const fragment of labelFragments(buffer, row)) {
-      if (cachedMessage !== message || previousReply !== status.lastCompletedAssistantMessage) {
-        targets = replyFileTargets(message, status.lastCompletedAssistantMessage)
-        previousReply = status.lastCompletedAssistantMessage
-        cachedMessage = message
-      }
+    for (const fragment of fragments) {
       const href = labelDestination(buffer, fragment, targets)
-      if (!href || href.startsWith('#') || href.includes('?')) {
-        continue
-      }
-      const target = parseTerminalMarkdownFileHref(href)
-      if (!target || /^[\\/]{2}/.test(target.pathText) || /\p{Cc}/u.test(target.pathText)) {
+      const target = fileDestination(href)
+      if (!target) {
         continue
       }
       const { text: displayText, range } = fragment
@@ -187,12 +281,15 @@ export function createReplyFileLinkReader(
         cwd: status.providerSession?.cwd,
         isBufferValid: () => {
           const current = readStatus()
+          const latest = refresh(current)
           return (
             current?.agentType === 'codex' &&
             !current.sessionBoundary &&
             !current.lastAssistantMessageIsToolOutput &&
-            current.lastAssistantMessage === message &&
-            current.lastCompletedAssistantMessage === status.lastCompletedAssistantMessage &&
+            scope === owner &&
+            (owner !== undefined ||
+              (current.lastAssistantMessage === status.lastAssistantMessage &&
+                current.lastCompletedAssistantMessage === status.lastCompletedAssistantMessage)) &&
             current.providerSession?.id === status.providerSession?.id &&
             current.providerSession?.cwd === status.providerSession?.cwd &&
             readBuffer() === buffer &&
@@ -200,7 +297,7 @@ export function createReplyFileLinkReader(
               (part) =>
                 part.range.start.x === range.start.x &&
                 part.text === displayText &&
-                labelDestination(buffer, part, targets) === href
+                labelDestination(buffer, part, latest) === href
             )
           )
         }
@@ -208,6 +305,8 @@ export function createReplyFileLinkReader(
     }
     return links
   }
+
+  return { readReplyLinks, rememberCompletedReply }
 }
 
-export type ReplyFileLinkReader = ReturnType<typeof createReplyFileLinkReader>
+export type ReplyFileLinkReader = ReturnType<typeof createReplyFileLinkReader>['readReplyLinks']

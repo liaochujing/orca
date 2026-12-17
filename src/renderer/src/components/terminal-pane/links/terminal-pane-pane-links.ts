@@ -1,4 +1,5 @@
 import type { ILinkProvider } from '@xterm/xterm'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
@@ -97,10 +98,24 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   const linkPointerGesture = installTerminalLinkPointerGesture(pane.terminal)
   refs.linkPointerGesturesRef.current.set(pane.id, linkPointerGesture)
   const paneKey = linkDeps.sourceTabId && makePaneKey(linkDeps.sourceTabId, pane.leafId)
-  const readReplyLinks = createReplyFileLinkReader(
+  const rememberLinks = paneKey && isWindowsDesktopClient()
+  const { readReplyLinks, rememberCompletedReply } = createReplyFileLinkReader(
     () => (paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined),
-    () => pane.terminal.buffer.active
+    () => pane.terminal.buffer.active,
+    rememberLinks
+      ? () =>
+          linkDeps.getRuntimeEnvironmentIdForPane?.(pane.id) ??
+          linkDeps.runtimeEnvironmentId ??
+          null
+      : undefined
   )
+  const unsubscribe =
+    paneKey && rememberLinks
+      ? useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, rememberCompletedReply)
+      : undefined
+  if (unsubscribe) {
+    rememberCompletedReply()
+  }
   const replyLinks = pane.terminal.registerLinkProvider(
     createReplyFileLinkProvider(pane, linkDeps, readReplyLinks, fileOpenLinkHint)
   )
@@ -109,6 +124,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {
+      unsubscribe?.()
       replyLinks.dispose()
       pathLinks.dispose()
     }
