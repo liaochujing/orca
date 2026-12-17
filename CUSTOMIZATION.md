@@ -108,8 +108,8 @@
 #### UX-7 · 引用到其他终端
 
 1. 在同一台主机、同一个工作区开两个在线命令行终端。例如 A 显示构建日志，B 运行 Codex。可在同一窗口、不同分屏或同一客户端的不同窗口。
-2. 在 A 的输出区用鼠标左键拖选一段报错。若终端程序接管了鼠标，按住 `Shift` 拖选，松开后再操作。
-3. 按 `Ctrl+Shift+F4`，或按住 `Ctrl` 单击右键，选「全选」下面的「引用到其他终端…」。菜单里的「添加到聊天」面向原生聊天。
+2. 在 A 的输出区用鼠标左键拖选一段报错。在 Codex CLI 里直接拖选即可，即使松开左键时高亮消失，也可以继续下一步。
+3. 在 A 中按住 `Ctrl` 单击右键，选「全选」下面的「引用到其他终端…」，或者按 `Ctrl+Shift+F4`。两种操作都会直接显示目标列表。菜单里的「添加到聊天」面向原生聊天。
 4. 按窗口、标签名和短 ID 找到 B，点它。B 的「编辑终端输入」会打开，已有草稿会保留，选中的报错追加在末尾。
 5. 补上一句「请解释这段报错并给我排查建议」。点「插入终端」检查后再手动回车，或确认后直接点「发送并回车」。选择 B 本身不会自动执行任何内容。
 
@@ -117,7 +117,7 @@
 
 **找不到目标时**，确认 B 已打开、已连接且处于终端视图。另一个 Git 工作树、不同的主机或另一台电脑上的窗口不会出现在列表里。若提示目标忙，先关掉目标窗口中打开的面板。若提示未收到确认，先检查目标草稿，避免重复引用。
 
-**版本辨认** · 引用修订版在「引用到其他终端…」旁显示 `Ctrl+Shift+F4`。早期 1.4.312 补丁可能在选区消失时隐藏该项。暂未更新时可先复制，在 B 按 `Ctrl+Shift+F8` 后粘贴。
+**在 Codex CLI 里拖选** · 从 1.4.312-UX7b 起，Orca 优先使用终端选区。程序自己绘制高亮时，按拖选首尾所在的屏幕字符格取文字，支持反向拖选、中文和跨行。请在同一屏内拖选，松手后直接引用，先不要滚动或输入。临时记录最多保留 30 秒，切换窗口、滚轮滚动或重新点击其他位置后请重选。跨屏滚动、程序重绘或两端字符边界有偏差时，先在目标草稿里核对内容。
 
 #### UX-13 · 多行输入与草稿
 
@@ -137,10 +137,12 @@
 **本机与远程工作区识别**（Windows，UX-2 / UX-6）
 
 - 底部「总览」左侧的「本机」「远程」表示当前工作区的文件位置。没有活动工作区或主机尚未确认时隐藏。标识会随工作区切换，不表示网络是否连通。
-- 本机 Windows、Orca 在本机管理的 WSL，以及名称中有独立 WSL 字样、所有地址均为回环且没有 SSH 依赖的手动配对 WSL 可以使用本机盘符。手动配对同时配置 localhost 和 Tailscale 地址时，按远程处理。若希望办公室保留本机功能，办公室客户端的手动 WSL 配对应仅使用回环地址。
+- 本机 Windows、Orca 在本机管理的 WSL，以及名称中有独立 WSL 字样、所有地址均为回环且没有 SSH 依赖的手动配对 WSL 可以使用本机盘符。同时配置 localhost 和 Tailscale 地址时，按远程处理。
+- 部分手动配对只有回环地址，但带有 `ssh-tunnel` 标记。客户端会比较已验证的 Linux 服务安装标识和本机正在运行的默认 WSL 中的 Orca 安装标识。匹配后才显示「本机」。尚未验证、配对更换、标识不匹配或另有 SSH 访问配置时保留远程处理。此检查不修改配对或启动已停止的 WSL。
+- 在哪台设备上生成输出不影响后续识别。点击时以当前客户端和终端所属主机为准。独占一行且没有歧义的盘符路径可以直接点开操作菜单，实际打开时仍检查路径。旧更新目录会随新补丁安装成功而清理，请使用最新目录中的说明文件。
 - 在 Windows 桌面端，直接配对的远程 POSIX 工作区打印 `D:\项目\a.txt` 时，会在对应主机上查找 `/mnt/d/项目/a.txt`。这也支持自行命名的 WSL。只有主机能确认文件存在。其他挂载方式请用真实 Linux 路径。远端 Windows 保留原盘符，SSH 沿用主机路径。远端找不到文件时，不会改开家里电脑上的同名文件。
 - 远程打开、下载、目录访问按原有主机权限执行。终端与原生聊天按主机检查路径，默认应用使用下载副本。本机资源管理器、粘贴为 WSL 路径和本地路径拖入只供本机使用，远程拖放按原传输流程走。
-- 主要入口位于 `src/renderer/src/lib/files/os-open/windows-path-access.ts`、`components/terminal-pane/host-files/terminal-file-path-mapping.ts`、`custom/DeskButtons.tsx` 和 `src/main/ipc/shell/shell-owned-path-target.ts`。
+- 主要入口位于 `src/renderer/src/lib/files/os-open/{windows-path-access,verified-local-wsl}.ts`、`components/terminal-pane/host-files/terminal-file-path-mapping.ts`、`components/terminal-pane/links/files/terminal-file-link-readings.ts`、`custom/DeskButtons.tsx`、`src/main/windows/windows-path-access-host.ts` 和 `src/main/ipc/shell/shell-owned-path-target.ts`。
 
 #### UX-8 · 待处理队列与原位返回
 
@@ -181,7 +183,7 @@
 
 入口位于 `src/renderer/src/custom/Layouts.tsx`，方案保存、匹配与应用位于 `layout-book.ts`、`layout-model.ts`、`desk-layout.ts`、`window-arrangement.ts`。分屏入口位于 `components/tab-group/` 和 `components/pane-resize/`。窗口尺寸由 `src/main/window/ownership/desk-bounds.ts` 处理。
 
-终端引用与草稿位于 `src/renderer/src/custom/{TerminalDraft,TerminalToolsMenu,QuoteMenu}.tsx`、`terminal-registry.ts`、`use-terminal-menu-quote.ts` 和 `components/terminal-pane/context-menu/`。
+终端引用与草稿位于 `src/renderer/src/custom/{TerminalDraft,TerminalToolsMenu,QuoteMenu}.tsx`、`terminal-registry.ts`、`terminal-quote-drag.ts`、`use-terminal-menu-quote.ts` 和 `components/terminal-pane/context-menu/`。
 
 公共桌面入口位于 `src/renderer/src/custom/{DeskPanel.tsx,desk-shortcuts.ts,desk-actions.ts,desktop-copy.ts}`。定制操作提供中英文文案，中文界面显示中文，其他语言回退到英文。方案 B 的安装与回滚见第六节。
 
