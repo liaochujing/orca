@@ -19,6 +19,7 @@ import type {
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { WindowDropPoint } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
+import { dropIntoWindow } from '@/custom/desk-drop'
 
 function moveClaims(
   claims: (ProjectWindowClaim | WorkspaceWindowClaim)[],
@@ -28,6 +29,7 @@ function moveClaims(
   if (!claims.length) {
     return
   }
+  let release = target !== null
   for (const claim of claims) {
     const resolved = getWindowMoveDestinations(claim)
     if (!resolved || resolved.currentOwnerWindowKey !== currentWindowKey()) {
@@ -38,12 +40,17 @@ function moveClaims(
         ? !resolved.canOpenInNewWindow
         : !resolved.destinations.some(({ windowKey }) => windowKey === target)
     ) {
-      return
+      if (target === null) {
+        return
+      }
+      release = false
     }
   }
-  return target === null
-    ? claimWindowItems(claims, 'new-window', { dropPoint })
-    : releaseWindowItems(claims)
+  if (target === null) {
+    return claimWindowItems(claims, 'new-window', { dropPoint })
+  }
+  // Another window that is not the cards' way back takes them in (custom desk-drop).
+  return release ? releaseWindowItems(claims) : dropIntoWindow(claims, target, dropPoint)
 }
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {

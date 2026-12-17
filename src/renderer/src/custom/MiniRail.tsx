@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { HostSectionRow } from '../../../shared/sidebar-list/hosts/host-section-rows'
@@ -90,20 +91,26 @@ function useMiniItems(): MiniItem[] {
   const [items, setItems] = useState(() => buildItems(computeUnmountedSidebarRows()))
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    const rebuild = (): void => {
+      timer ??= setTimeout(() => {
+        timer = undefined
+        const next = buildItems(computeUnmountedSidebarRows())
+        setItems((prev) => (signature(prev) === signature(next) ? prev : next))
+      }, 300)
+    }
     const unsubscribe = useAppStore.subscribe((state, previous) => {
       const next = structure(state)
       const before = structure(previous)
       if (next.every((value, index) => value === before[index])) {
         return
       }
-      timer ??= setTimeout(() => {
-        timer = undefined
-        const next = buildItems(computeUnmountedSidebarRows())
-        setItems((prev) => (signature(prev) === signature(next) ? prev : next))
-      }, 300)
+      rebuild()
     })
+    // A secondary window's rows follow its claims, which change without touching the store.
+    const unsubscribeOwnership = subscribeWindowOwnershipSnapshot(rebuild)
     return () => {
       unsubscribe()
+      unsubscribeOwnership()
       clearTimeout(timer)
     }
   }, [])

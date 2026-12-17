@@ -198,6 +198,10 @@ const entries = {
     '未能互换，已保留原副窗口。请刷新后重试。',
     'Could not swap. The original secondary window was kept. Refresh and retry.'
   ],
+  dropRefused: [
+    '这个窗口不能再放入工作区。请把工作区卡片拖到单独弹出的工作区窗口，项目窗口、标签窗口和 Bot 窗口不接收。',
+    'That window cannot take more workspaces. Drop workspace cards on a popped-out workspace window, not a project, tab or bot window.'
+  ],
   refresh: ['刷新', 'Refresh'],
   screen: ['屏幕', 'Screen'],
   saved: ['已保存', 'Saved'],

@@ -2,10 +2,14 @@ import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
+import {
+  currentWindowKey,
+  isWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-identity'
 import {
   currentWindowWorkspaceRef,
   focusWindowByKey,
+  isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { deskWindows, type DeskWindow } from './desk-requests'
@@ -125,15 +129,21 @@ async function publish(worktreeId: string | null, hostId: string | null): Promis
 export function ScreenPresencePublisher(): null {
   // A workspace or tab window draws the workspace it claims; read it from the claim, since its view
   // state need not match the main window's. Elsewhere only a workspace actually on screen counts,
-  // not one kept selected behind Settings or a creation sheet.
+  // not one kept selected behind Settings or a creation sheet. A workspace window that took several
+  // workspaces by drop shows the one picked in its own sidebar, so prefer that while it owns it.
   const snapshot = useWindowOwnershipSnapshot()
   const claimed = useMemo(() => currentWindowWorkspaceRef(snapshot), [snapshot])
+  const activeId = useAppStore((s) => s.activeWorktreeId)
   const shownId = useAppStore((s) =>
     s.activeWorktreeId && selectWorkspaceShown(s, s.activeWorktreeId) ? s.activeWorktreeId : null
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const worktreeId = claimed?.workspaceKey ?? shownId
-  const hostId = claimed ? claimed.hostId : activeHostId
+  const picked =
+    isWorkspaceWindow() &&
+    activeId !== null &&
+    isWorkspaceOwnedByThisWindow(activeId, activeHostId, snapshot)
+  const worktreeId = picked ? activeId : (claimed?.workspaceKey ?? shownId)
+  const hostId = picked || !claimed ? activeHostId : claimed.hostId
   useEffect(() => {
     if (!window.api?.ownership?.deskWindows) {
       return
