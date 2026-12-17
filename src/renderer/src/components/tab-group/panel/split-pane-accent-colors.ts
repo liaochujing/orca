@@ -31,13 +31,11 @@ type Listeners = Set<() => void>
 const listeners: Listeners = new Set()
 
 let overridesCache: Readonly<Record<string, string>> | null = null
-let versionCounter = 0
 
 /** Stable in-memory auto assignments so closing one split never recolors surviving siblings. */
 const autoAssignedByGroupId = new Map<string, string>()
 
 function notifyListeners(): void {
-  versionCounter += 1
   for (const listener of listeners) {
     listener()
   }
@@ -117,17 +115,9 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-function getVersionSnapshot(): number {
-  return versionCounter
-}
-
-/** Subscribe to manual split-pane color changes (including cross-window localStorage updates). */
-export function useSplitPaneColorVersion(): number {
-  return useSyncExternalStore(subscribe, getVersionSnapshot, getVersionSnapshot)
-}
-
-export function getManualSplitPaneColorId(groupId: string): string | null {
-  return readStoredOverrides()[groupId] ?? null
+// Pass the snapshot into palette resolution so memoized layouts also react to color edits.
+export function useSplitPaneColorOverrides(): Readonly<Record<string, string>> {
+  return useSyncExternalStore(subscribe, readStoredOverrides, readStoredOverrides)
 }
 
 /** Manually assign a border color to a split group, or pass null to revert to auto assignment. */
@@ -172,14 +162,14 @@ export function collectLayoutGroupIds(node: TabGroupLayoutNode | undefined): str
  * - Newly added split groups automatically pick the first unused palette color in the current window.
  */
 export function resolveSplitPaneAccentsByGroupId(
-  layout: TabGroupLayoutNode | undefined
+  layout: TabGroupLayoutNode | undefined,
+  overrides = readStoredOverrides()
 ): ReadonlyMap<string, SplitPaneAccentColor> {
   const result = new Map<string, SplitPaneAccentColor>()
   if (!layout || layout.type !== 'split') {
     return result
   }
   const groupIds = collectLayoutGroupIds(layout)
-  const overrides = readStoredOverrides()
   const usageCounts = new Map<string, number>(
     SPLIT_PANE_ACCENT_PALETTE.map((entry) => [entry.id, 0])
   )

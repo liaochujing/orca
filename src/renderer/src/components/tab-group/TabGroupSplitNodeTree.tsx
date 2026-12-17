@@ -8,7 +8,7 @@ import {
 } from './panel/tab-group-frame'
 import {
   resolveSplitPaneAccentsByGroupId,
-  useSplitPaneColorVersion,
+  useSplitPaneColorOverrides,
   type SplitPaneAccentColor
 } from './panel/split-pane-accent-colors'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
@@ -180,10 +180,10 @@ export function TabGroupSplitNodeTree({
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
-  useSplitPaneColorVersion()
+  const overrides = useSplitPaneColorOverrides()
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
-  const accentsByGroupId = resolveSplitPaneAccentsByGroupId(layout)
+  const accentsByGroupId = resolveSplitPaneAccentsByGroupId(layout, overrides)
   return (
     <SplitNode
       node={layout}

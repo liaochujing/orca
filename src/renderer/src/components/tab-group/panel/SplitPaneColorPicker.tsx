@@ -9,9 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import {
   SPLIT_PANE_ACCENT_PALETTE,
-  getManualSplitPaneColorId,
   setManualSplitPaneColorId,
-  useSplitPaneColorVersion,
+  useSplitPaneColorOverrides,
   type SplitPaneAccentColor
 } from './split-pane-accent-colors'
 
@@ -25,8 +24,7 @@ function SplitPaneColorSwatchGrid({
   onPicked?: () => void
 }): React.JSX.Element {
   const word = useDeskCopy()
-  useSplitPaneColorVersion()
-  const manualColorId = getManualSplitPaneColorId(groupId)
+  const manualColorId = useSplitPaneColorOverrides()[groupId] ?? null
   const isAuto = manualColorId === null
 
   return (
