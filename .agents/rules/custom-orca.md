@@ -1,6 +1,6 @@
 ---
 trigger: always_on
-description: "Orca 本地定制 Fork（~/code/custom_tool/orca）单真源入口规则"
+description: 'Orca 本地定制 Fork（~/code/custom_tool/orca）单真源入口规则'
 ---
 
 # Orca 本地定制 Fork 规则（单真源入口）
@@ -9,5 +9,5 @@ description: "Orca 本地定制 Fork（~/code/custom_tool/orca）单真源入口
 
 1. **分支与零冲突隔离**：`upstream` = `stablyai/orca`，`origin` = `liaochujing/orca`；所有定制保持在 `custom` 分支的线性 commit 栈（1 项 1 独立 commit，仅用 `./scripts/custom/sync-upstream.sh` 浅拉取 + `rebase`，禁止 `merge` 上游）。**严禁修改上游 `AGENTS.md` 或 `.claude/settings.json`**。
 2. **A/B 分类提交**：A 类（上游 Bug 修复）用 `fix(scope): ...`，上游合入后 rebase `--skip` 并归档；B 类（个人交互偏好）用 `feat(scope): ...`，跨版本保留；文档/脚本变更单独提交 `chore(custom): ...`。
-3. **校验与方案 B 编译**：遵守上游 `AGENTS.md`，**禁止直接运行裸 `tsc`**，使用 `pnpm tc:node` / `pnpm tc:web`、`pnpm exec oxlint`、`pnpm exec oxfmt`。默认走方案 B：`./scripts/custom/build-win-patch.sh`（WSL 装依赖用 `pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages`），再在 Windows 运行 `apply-patch.bat`。
+3. **5090 卸载、校验与方案 B 编译**：遵守上游 `AGENTS.md`，**禁止直接运行裸 `tsc`**；代码编辑、`git` 与单文件 `oxlint`/`oxfmt` 留在本机 WSL，重型校验与构建（`tc:node|web|cli`、`vitest`、`check:changed`、Playwright/fixture 验证与 Windows 打包）**默认卸载到 `ssh 5090`**（用 `./scripts/custom/remote-5090.sh check|test|exec|package`；`./scripts/custom/build-win-patch.sh` 在 WSL 上自动卸载至 `5090`，传 `--local` 才本机编），再在 Windows 运行 `apply-patch.bat`。
 4. **安全红线**：严禁在 Windows `Orca.exe` 运行时部分覆盖 `app.asar.unpacked`；严禁直接写入运行中的 `profile-state.db`；严禁将 `authToken`、密码或隐私信息提交到公开 Fork 或上游 Issue。

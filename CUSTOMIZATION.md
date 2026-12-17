@@ -290,11 +290,13 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
    - **代码定制 commit**：只改业务源码，1 项功能/修复 = 1 个独立 commit，使用 `fix(scope): ...`（A 类）或 `feat(scope): ...`（B 类）。
    - **元信息 commit**：更新 `CUSTOMIZATION.md` 登记表、规则文件或 `scripts/custom/` 时单独提交（`chore(custom): ...`），放在 commit 栈顶部或底部，避免与源码 patch 纠缠。
 3. 提交前按上游规范做局部检查（**禁止直接运行裸 `tsc`**，上游要求使用 `tc:*`）：
+   - 单个改动文件的轻量 `oxlint` / `oxfmt` 可留在本机 WSL，重型类型检查、测试与 `check:changed` **默认卸载到 `ssh 5090`**（详见第六节）：
    ```bash
-   pnpm tc:node        # 改了 src/main 或 src/shared 时
-   pnpm tc:web         # 改了 src/renderer 时
    pnpm exec oxlint <改过的文件>
    pnpm exec oxfmt --write <改过的文件>
+   ./scripts/custom/remote-5090.sh check --tc node --tc web
+   ./scripts/custom/remote-5090.sh test <受影响测试文件>
+   ./scripts/custom/remote-5090.sh check --changed
    ```
 4. 同步推送到个人 Fork 备份：
    ```bash
@@ -347,8 +349,8 @@ git rebase --onto "${NEW_TAG}^{commit}" "${OLD_BASE}^{commit}" custom
 # 若 pnpm-lock.yaml 有变化，更新依赖（方案 B 在 WSL 只需 JS 构建，用 --ignore-scripts 跳过无用的 120MB Linux Electron 下载）
 pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages
 
-# 类型检查
-pnpm tc:node && pnpm tc:web
+# 类型检查（默认卸载到 5090，同步时会自动按 lockfile 增量更新远端依赖）
+./scripts/custom/remote-5090.sh check --tc node --tc web
 
 # 推送更新后的 custom 分支到个人 Fork
 git push --force-with-lease origin custom
@@ -357,6 +359,47 @@ git push --force-with-lease origin custom
 ---
 
 ## 六、编译与部署方案
+
+### 5090 远程测试与打包规则（默认卸载重型任务）
+
+本机 WSL 内存仅约 23 GiB 且常驻承载公司/家里/手机三端共享的生产 `orca-server` 与活跃终端会话；`ssh 5090` 拥有独立的 32 核 CPU、125 GiB 内存、756 GiB 可用 NVMe 以及无头 Chromium/Playwright 环境。**AGY、Claude Code、Codex 三端代理在 WSL 开发时默认遵循以下分工**：
+
+| 执行位置        | 负责任务                                                                                                                                                  | 说明                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **本机 WSL**    | 代码阅读与编辑、`git` 操作（`status` / `diff` / `commit` / `push` / `sync-upstream.sh`）、针对单文件的轻量 `pnpm exec oxlint` / `pnpm exec oxfmt`         | 保持低内存占用与源码真源在本地，零延迟编辑与提交                                                               |
+| **远端 `5090`** | `pnpm tc:node` / `tc:web` / `tc:cli`、`vitest`（`pnpm test`）、`pnpm check:changed`、Playwright / Chromium UI 与 fixture 校验、Windows 完整更新包编译打包 | 通过 `scripts/custom/remote-5090.sh` 自动同步并执行（全程自带 `ORCA_BACKGROUND_LAUNCH=1`），不挤占本机生产服务 |
+
+**常用命令（`scripts/custom/remote-5090.sh`）**：
+
+```bash
+# 1. 首次一次性零 sudo 初始化 5090（装用户态 pnpm/7zz/bun、稀疏检出含 tests/docs、装依赖并编 packages）
+./scripts/custom/remote-5090.sh bootstrap
+
+# 2. 只读查看 5090 资源、工具链、当前 HEAD 与已缓存官方基线版本
+./scripts/custom/remote-5090.sh status
+
+# 3. 同步本地 HEAD + 基准 ref + 未提交改动到 5090（后续 check/test/package/exec 均会自动先 sync）
+./scripts/custom/remote-5090.sh sync
+
+# 4. 远端类型检查与变更门禁（不带参数默认执行 --changed，自动以 origin/custom 为基准）
+./scripts/custom/remote-5090.sh check --tc web
+./scripts/custom/remote-5090.sh check --tc node --tc web
+./scripts/custom/remote-5090.sh check --changed
+
+# 5. 远端运行定向单测（默认 --maxWorkers=4）
+./scripts/custom/remote-5090.sh test src/renderer/src/app-shell/chrome/workspace-top-chrome.test.ts
+
+# 6. 远端执行任意校验命令（如组件 fixture 截图、Playwright 脚本）
+./scripts/custom/remote-5090.sh exec pnpm fixtures:shot custom/RightPanelDock:widthStaysPut
+
+# 7. 远端构建并回传完整 Windows 更新包（build-win-patch.sh 在 WSL 上默认自动调用此入口）
+./scripts/custom/remote-5090.sh package --portable-dir /mnt/d/Orca/Updates --stage-dir /mnt/d/Orca/Updates/1.4.312-Custom
+```
+
+- **缓存与回传机制**：官方 Windows 二进制基线缓存（`~/.cache/orca-custom-win-base/<ver>/`）长期保留在 `5090` 的 NVMe 上，每版仅下载一次，节省本机 WSL 磁盘与下载耗时；远端在 NVMe 上完成 `electron-vite` 编译与 7-Zip 压缩后，仅把最终 `.zip` + `.zip.sha256` 经 `.part` 临时文件拉回本机 `D:\Orca\Updates\`（默认 `/mnt/d/Orca/Updates`），本机 `sha256sum -c` 校验通过后再原子改名（指定 `--stage-dir` 时在本地解压就绪目录），绝不触碰运行中的 `D:\Orca\App\`。
+- **主机与路径覆写**：可通过前置参数 `--host HOST` / `--remote-repo PATH` 或环境变量 `ORCA_REMOTE_HOST`（默认 `5090`）、`ORCA_REMOTE_REPO`（默认 `~/code/custom_tool/orca`）覆写；本地 `build-win-patch.sh` 在 WSL 检测到 `ssh 5090` 可解析且未传 `--local` / `--win-resources` 时自动卸载至 `5090`，仅在需要强制本机编译时传 `--local` 或 `ORCA_BUILD_LOCAL=1`。
+
+---
 
 ### 方案 B（主力推荐）：官方二进制基线缓存 + 本地纯 JS 构建完整更新包
 
@@ -378,13 +421,14 @@ git push --force-with-lease origin custom
    > 若本地 `pnpm` 版本低于 `package.json` 的 `packageManager` 声明，可先执行 `corepack enable && corepack prepare --activate` 或通过 `pnpm` 自动切换。
 2. **编译桌面 JS 并打包 Windows 完整更新包**：
    ```bash
-   # 默认：构建 JS + 命中或拉取官方基线缓存 + 输出完整 ZIP 与 .sha256 到 /mnt/d/Orca/Updates
+   # 默认（WSL 上自动卸载到 5090 编译并回传）：输出完整 ZIP 与 .sha256 到 /mnt/d/Orca/Updates
    ./scripts/custom/build-win-patch.sh
 
    # 同时输出立即可双击运行的解压目录（不会修改运行中的 /mnt/d/Orca/App）
    ./scripts/custom/build-win-patch.sh --portable-dir /mnt/d/Orca/Updates --stage-dir /mnt/d/Orca/Updates/1.4.312-Custom
    ```
    常用参数：
+   - `--remote [HOST]` / `--local`（或 `ORCA_BUILD_LOCAL=1`）：显式指定远端构建主机（默认 `5090`），或强制在当前机器本地构建（关闭 WSL 自动卸载）；
    - `--skip-build`：复用当前已编好的 `out/`（仅改脚本或重打包时快速出包）；
    - `--full-js`：运行完整 JS 构建（含移动网页端）；
    - `--portable-dir DIR` / `--no-portable`：指定 ZIP + `.sha256` 输出目录（默认 `/mnt/d/Orca/Updates`）或跳过 ZIP；
