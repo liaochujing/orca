@@ -285,6 +285,22 @@ while True:
 PY
 }
 
+# The idle ledger (UX-30) is only true while a server that keeps it saw every keystroke. After a
+# server without it (an official build) ran, what it says about quiet terminals may be stale.
+set_aside_stale_idle_ledger() {
+  local tree="$1" ledger="$USER_DATA/custom/idle-input-ledger.json"
+  [[ -f "$ledger" ]] || return 0
+  if grep -q 'idle-input-ledger.json' "$tree/orcad/orcad-server.js" 2>/dev/null; then
+    return 0
+  fi
+  if mv -f -- "$ledger" "$ledger.stale"; then
+    echo "[INFO] $(basename "$tree") does not keep the idle ledger; set it aside, so terminals start unknown."
+    return 0
+  fi
+  echo "[ERROR] Could not set the stale idle ledger aside ($ledger)." >&2
+  return 1
+}
+
 record() {
   printf '%s %s\n' "$(date -Is)" "$*" >>"$HISTORY"
 }
@@ -353,8 +369,9 @@ restore_previous() {
   SWAP_ACTIVE=0
   local parked
   parked="$(fresh_path "$SW_PARK")"
-  if move_dir "$CURRENT" "$parked" && move_dir "$SW_PREV" "$CURRENT" && restore_unit \
-    && systemctl --user restart "$UNIT" && wait_ready "$SW_OLD_EXPECTED"; then
+  if move_dir "$CURRENT" "$parked" && move_dir "$SW_PREV" "$CURRENT" \
+    && { set_aside_stale_idle_ledger "$parked" || echo "[WARN] The idle ledger may be stale; /clear terminals before trusting the idle list." >&2; } \
+    && restore_unit && systemctl --user restart "$UNIT" && wait_ready "$SW_OLD_EXPECTED"; then
     echo "[INFO] Put $SW_OLD_LABEL back and restarted it; the new tree is at $parked" >&2
     record "$SW_ACTION-failed $SW_OLD_LABEL -> $SW_NEW_LABEL (restored $SW_OLD_LABEL; new tree $(basename "$parked"))"
   else
@@ -407,7 +424,8 @@ switch_to() {
   fi
   SWAP_ACTIVE=1
 
-  if ! activate "$expected"; then
+  # The outgoing server may have run without keeping the idle ledger.
+  if ! set_aside_stale_idle_ledger "$prev" || ! activate "$expected"; then
     echo "[ERROR] $SW_NEW_LABEL did not stay ready as $expected." >&2
     journalctl --user -u "$UNIT" -n 30 --no-pager >&2 || true
     restore_previous
