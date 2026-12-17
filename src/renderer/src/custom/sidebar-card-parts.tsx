@@ -2,6 +2,7 @@ import type { WorktreeCardController } from '@/components/sidebar/workspace-card
 import { cardElement } from '@/components/sidebar/workspace-card/template/card-template-compiler'
 import { WorkspaceScreenBadge } from './screen-presence'
 import { MergedProjectScanIndicator } from './merged-project-rows'
+import { ReturnHomeButton } from './return-home'
 
 const part = cardElement<WorktreeCardController>
 
@@ -9,6 +10,9 @@ const part = cardElement<WorktreeCardController>
 export const CUSTOM_CARD_PARTS = {
   MergedScanIndicator: part([], () => <MergedProjectScanIndicator />),
   ScreenBadge: part([], (_props, _children, card) => (
-    <WorkspaceScreenBadge worktreeId={card.worktree.id} hostId={card.worktree.hostId} />
+    <>
+      <WorkspaceScreenBadge worktreeId={card.worktree.id} hostId={card.worktree.hostId} />
+      <ReturnHomeButton worktreeId={card.worktree.id} hostId={card.worktree.hostId} />
+    </>
   ))
 }

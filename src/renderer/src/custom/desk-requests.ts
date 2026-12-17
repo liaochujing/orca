@@ -23,6 +23,10 @@ async function executeDeskQuery(query: DeskQuery, from = currentWindowKey()): Pr
     case 'snapshot':
     case 'visit':
       return (await import('./desk-navigation')).navigationQuery(query)
+    case 'dropHint':
+      return (await import('./desk-drop-hint')).showDropHint(query.hint)
+    case 'bounds':
+      return (await window.api.ownership?.deskBounds?.(query.win)) ?? false
   }
 }
 export function listenDeskRequests() {
@@ -46,6 +50,17 @@ export function listenDeskRequests() {
 export async function deskWindows() {
   const windows = (await window.api.ownership?.deskWindows?.()) ?? []
   return [...windows].sort((a, b) => a.screen.x - b.screen.x || a.screen.y - b.screen.y)
+}
+/** Fire and forget: the answer comes back unclaimed and is dropped. */
+export function tellWindow(to: string, query: DeskQuery, ttl = 1500): void {
+  if (to === currentWindowKey()) {
+    void executeDeskQuery(query).catch(() => false)
+    return
+  }
+  const route = window.api.ownership?.deskRoute
+  void route?.(to, { id: createNonSecureContextUuid(), query, expiresAt: Date.now() + ttl }).catch(
+    () => false
+  )
 }
 export async function askWindow(to: string, query: DeskQuery, timeout = 2500) {
   if (to === currentWindowKey()) {

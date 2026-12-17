@@ -12,6 +12,7 @@ import {
   matchesDragPointerMove,
   trackIndependentPenContacts
 } from './drag-pointer-match'
+import { endSidebarDropHint, updateSidebarDropHint } from '@/custom/desk-drop-hint'
 
 const SIDEBAR_POINTER_DRAG_THRESHOLD_PX = 4
 
@@ -51,6 +52,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       event.preventDefault()
       event.stopPropagation()
       scheduleWorktreePointerDragFrame(drag)
+      updateSidebarDropHint(event, drag.pickedCopies)
     }
 
     const handlePointerUp = (event: PointerEvent): void => {
@@ -66,6 +68,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      endSidebarDropHint(event)
       commitWorktreePointerDrop({
         event,
         drag,

@@ -15,6 +15,8 @@ import {
 import { deskWindows, type DeskWindow } from './desk-requests'
 import { useSidebarCopy } from './sidebar-copy'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { watchClosedScreens } from './closed-screens'
 
 // Each window of this client writes only its own key; `storage` events carry it to the others, so
 // the sidebar badges update without polling and windows never overwrite each other's records.
@@ -127,6 +129,8 @@ async function publish(worktreeId: string | null, hostId: string | null): Promis
 
 /** Mounted once per window: keeps this window's own record current. */
 export function ScreenPresencePublisher(): null {
+  // Main also keeps the last secondary window closed by its own button, to offer it back.
+  useEffect(() => (isMainWindow() ? watchClosedScreens() : undefined), [])
   // A workspace or tab window draws the workspace it claims; read it from the claim, since its view
   // state need not match the main window's. Elsewhere only a workspace actually on screen counts,
   // not one kept selected behind Settings or a creation sheet. A workspace window that took several

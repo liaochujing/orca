@@ -12,13 +12,15 @@ const client = vi.hoisted(() => {
   const state: {
     snapshot: WindowOwnershipSnapshot
     windowKey: string
-    destinations: (claim: WindowClaim) => WindowMoveDestinationsResult | null
+    destinations: (claim: WindowClaim, options?: unknown) => WindowMoveDestinationsResult | null
+    projectOwner: string
     claimWindowItems: ReturnType<typeof vi.fn>
     releaseWindowItems: ReturnType<typeof vi.fn>
   } = {
     snapshot: { claims: [], ownerByWorkspace: {} },
     windowKey: 'main',
     destinations: () => null,
+    projectOwner: 'main',
     claimWindowItems: vi.fn(),
     releaseWindowItems: vi.fn()
   }
@@ -27,7 +29,7 @@ const client = vi.hoisted(() => {
 const toastError = vi.hoisted(() => vi.fn())
 
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
-vi.mock('./desktop-copy', () => ({ desktopCopy: (key: string) => key }))
+vi.mock('./desk-drop-copy', () => ({ dropCopy: (key: string) => key }))
 vi.mock('@/lib/bot-catalog-snapshot', () => ({ readHostBots: () => [] }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('@/components/sidebar/worktree-list/drag/dragged-worktree-copies', () => ({
@@ -38,14 +40,22 @@ vi.mock('@/components/sidebar/worktree-list/drag/dragged-worktree-copies', () =>
 vi.mock('@/lib/workspace/ownership/window-ownership-client', () => ({
   getWindowOwnershipSnapshot: () => client.snapshot,
   currentWindowKey: () => client.windowKey,
-  getWindowMoveDestinations: (claim: WindowClaim) => client.destinations(claim),
+  getWindowMoveDestinations: (claim: WindowClaim, options?: unknown) =>
+    client.destinations(claim, options),
+  ownerWindowKeyOfProject: () => client.projectOwner,
   ownerWindowKeyOfWorkspace: (key: string, _host: string, snapshot: WindowOwnershipSnapshot) =>
     snapshot.ownerByWorkspace[key] ?? 'main',
   claimWindowItems: client.claimWindowItems,
   releaseWindowItems: client.releaseWindowItems
 }))
 
-import { dropIntoWindow, windowHoldsTheirProject, windowTakesWorkspaces } from './desk-drop'
+import {
+  dropIntoWindow,
+  dropVerdict,
+  planSidebarMove,
+  windowHoldsTheirProject,
+  windowTakesWorkspaces
+} from './desk-drop'
 import {
   dropProjectOutsideWindow,
   dropWorkspacesOutsideWindow
@@ -90,6 +100,7 @@ afterEach(() => {
   window.api = originalApi
   client.windowKey = 'main'
   client.destinations = () => null
+  client.projectOwner = 'main'
   client.snapshot = windows()
   vi.clearAllMocks()
 })
@@ -290,5 +301,93 @@ describe('sidebar drop onto another window', () => {
     expect(toastError).toHaveBeenCalledWith('dropRefused')
     expect(client.claimWindowItems).not.toHaveBeenCalled()
     expect(client.releaseWindowItems).not.toHaveBeenCalled()
+  })
+})
+
+describe('planSidebarMove and dropVerdict', () => {
+  const card = [workspace('repo-b::/b')]
+  const fromMain: WindowMoveDestinationsResult = {
+    currentOwnerWindowKey: 'main',
+    canOpenInNewWindow: true,
+    destinations: []
+  }
+  const fromSide: WindowMoveDestinationsResult = {
+    currentOwnerWindowKey: SIDE,
+    canOpenInNewWindow: true,
+    destinations: [
+      { kind: 'main', windowKey: 'main', label: 'Main', action: 'release', releaseWindowKey: SIDE }
+    ]
+  }
+
+  it('plans upstream moves and joins', () => {
+    client.destinations = () => fromMain
+    expect(planSidebarMove([], null)).toBe('ignore')
+    expect(planSidebarMove(card, null)).toBe('new-window')
+    expect(planSidebarMove(card, SIDE)).toBe('join')
+    client.destinations = () => ({ ...fromMain, canOpenInNewWindow: false })
+    expect(planSidebarMove(card, null)).toBe('ignore')
+    client.windowKey = SIDE
+    client.destinations = () => fromSide
+    expect(planSidebarMove(card, 'main')).toBe('release')
+    client.destinations = () => ({ ...fromSide, currentOwnerWindowKey: 'third' })
+    expect(planSidebarMove(card, 'main')).toBe('ignore')
+  })
+
+  it('says what a release outside the window does', () => {
+    client.destinations = () => fromMain
+    expect(dropVerdict(card, 'main', 'transfer')).toEqual({
+      where: 'source',
+      tone: 'muted',
+      word: 'dropOverlap'
+    })
+    expect(dropVerdict(card, null, 'cancel').word).toBe('dropFurther')
+    expect(dropVerdict(card, null, 'transfer')).toEqual({
+      where: 'source',
+      tone: 'ok',
+      word: 'dropNewWindow'
+    })
+    client.snapshot = windows([SIDE, [workspace('repo-z::/z')]], ['proj', [project('repo-b')]])
+    expect(dropVerdict(card, SIDE, 'transfer')).toEqual({
+      where: 'target',
+      tone: 'ok',
+      word: 'dropJoin'
+    })
+    expect(dropVerdict(card, 'proj', 'transfer')).toEqual({
+      where: 'target',
+      tone: 'refuse',
+      word: 'dropRefusedHint'
+    })
+    client.destinations = () => ({ ...fromMain, currentOwnerWindowKey: 'third' })
+    expect(dropVerdict(card, SIDE, 'transfer').word).toBe('dropNothing')
+  })
+
+  it('names the way back and a project window the cards belong to', () => {
+    client.windowKey = SIDE
+    client.snapshot = windows([SIDE, [workspace('repo-b::/b')]], ['proj', [project('repo-b')]])
+    client.destinations = () => fromSide
+    expect(dropVerdict(card, 'main', 'transfer')).toEqual({
+      where: 'target',
+      tone: 'ok',
+      word: 'dropBack'
+    })
+    expect(dropVerdict(card, 'proj', 'transfer').word).toBe('dropBack')
+    client.destinations = () => ({ ...fromSide, destinations: [] })
+    expect(dropVerdict(card, 'main', 'transfer').word).toBe('dropNotMain')
+  })
+
+  it('reads a card of a project another window holds as going back to that window', () => {
+    client.windowKey = SIDE
+    client.projectOwner = 'proj'
+    const seen: unknown[] = []
+    client.destinations = (_claim, options) => {
+      seen.push(options)
+      return { ...fromSide, destinations: [] }
+    }
+    planSidebarMove(card, 'main')
+    expect(seen).toEqual([{ enclosingProjectWindow: { windowKey: 'proj', label: '' } }])
+    client.projectOwner = 'main'
+    seen.length = 0
+    planSidebarMove([workspace('folder:abc')], 'main')
+    expect(seen).toEqual([undefined])
   })
 })

@@ -75,8 +75,12 @@ export type ExchangeResult =
   | 'exchangeFailed'
   | 'exchangeBusy'
   | 'changedLayout'
+/** What releasing a dragged sidebar card would do, drawn over the window under the pointer. */
+export type DropHint = { tone: 'ok' | 'refuse' | 'muted'; text: string }
 export type DeskQuery =
   | { kind: 'exchange'; sideKey: string; main: DeskLayout; side: DeskLayout }
+  | { kind: 'dropHint'; hint: DropHint | null }
+  | { kind: 'bounds'; win: DeskWindow }
   | { kind: 'layout' }
   | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
   | { kind: 'move'; location: DeskLocation; destination: string }

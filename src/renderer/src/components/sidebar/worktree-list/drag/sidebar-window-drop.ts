@@ -1,11 +1,5 @@
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
-import {
-  claimWindowItems,
-  currentWindowKey,
-  getWindowMoveDestinations,
-  releaseWindowItems
-} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
@@ -19,38 +13,15 @@ import type {
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { WindowDropPoint } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
-import { dropIntoWindow } from '@/custom/desk-drop'
+import { moveSidebarClaims } from '@/custom/desk-drop'
 
+// Custom desk-drop keeps upstream's new-window and way-back rules and adds joining another window.
 function moveClaims(
   claims: (ProjectWindowClaim | WorkspaceWindowClaim)[],
   target: string | null,
   dropPoint: WindowDropPoint
 ) {
-  if (!claims.length) {
-    return
-  }
-  let release = target !== null
-  for (const claim of claims) {
-    const resolved = getWindowMoveDestinations(claim)
-    if (!resolved || resolved.currentOwnerWindowKey !== currentWindowKey()) {
-      return
-    }
-    if (
-      target === null
-        ? !resolved.canOpenInNewWindow
-        : !resolved.destinations.some(({ windowKey }) => windowKey === target)
-    ) {
-      if (target === null) {
-        return
-      }
-      release = false
-    }
-  }
-  if (target === null) {
-    return claimWindowItems(claims, 'new-window', { dropPoint })
-  }
-  // Another window that is not the cards' way back takes them in (custom desk-drop).
-  return release ? releaseWindowItems(claims) : dropIntoWindow(claims, target, dropPoint)
+  return moveSidebarClaims(claims, target, dropPoint)
 }
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
@@ -63,31 +34,37 @@ export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boole
   )
 }
 
+/** The window claims a sidebar card drag carries; null when one of the cards cannot change windows. */
+export function sidebarWorkspaceClaims(
+  copies: DraggedWorktreeCopies
+): WorkspaceWindowClaim[] | null {
+  const rows = dropWriteRows(useAppStore.getState(), copies)
+  const claims: WorkspaceWindowClaim[] = []
+  for (const copy of copies) {
+    const row = rows.status(copy.id).find((candidate) => candidate.hostId === copy.hostId)
+    if (!row || row.isArchived) {
+      return null
+    }
+    const hostId = row.hostId ?? LOCAL_EXECUTION_HOST_ID
+    if (readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === row.id)) {
+      return null
+    }
+    claims.push({
+      kind: 'workspace',
+      hostId,
+      workspaceKey: row.id,
+      ...(row.instanceId ? { instanceId: row.instanceId } : {})
+    })
+  }
+  return claims
+}
+
 export function dropWorkspacesOutsideWindow(
   event: PointerEvent,
   copies: DraggedWorktreeCopies
 ): boolean {
   return dropOutsideWindow(event, (target, point) => {
-    const rows = dropWriteRows(useAppStore.getState(), copies)
-    const claims: WorkspaceWindowClaim[] = []
-    for (const copy of copies) {
-      const row = rows.status(copy.id).find((candidate) => candidate.hostId === copy.hostId)
-      if (!row || row.isArchived) {
-        return
-      }
-      const hostId = row.hostId ?? LOCAL_EXECUTION_HOST_ID
-      if (
-        readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === row.id)
-      ) {
-        return
-      }
-      claims.push({
-        kind: 'workspace',
-        hostId,
-        workspaceKey: row.id,
-        ...(row.instanceId ? { instanceId: row.instanceId } : {})
-      })
-    }
-    return moveClaims(claims, target, point)
+    const claims = sidebarWorkspaceClaims(copies)
+    return claims ? moveClaims(claims, target, point) : undefined
   })
 }

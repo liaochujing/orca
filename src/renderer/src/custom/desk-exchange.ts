@@ -21,6 +21,7 @@ import { deskPanelOpen } from './DeskPanel'
 import { desktopCopy } from './desktop-copy'
 import { askWindow, deskWindows } from './desk-requests'
 import { groupIds } from './layout-model'
+import { skipClosedScreen, unskipClosedScreen } from './closed-screens'
 
 type Request = Extract<DeskQuery, { kind: 'exchange' }>
 type Snapshot = WindowOwnershipSnapshot
@@ -160,6 +161,8 @@ async function restoreMain(main: DeskLayoutInfo, key: string) {
         (c.kind !== 'group' || main.panes.some((p) => p.id === c.groupId))
     )
   ) {
+    // Taking the replacement back is part of the swap, not a window the user closed.
+    skipClosedScreen(key)
     await releaseWindowItem(key)
   }
   if (!ownsTabs(await snapshot(), MAIN, main)) {
@@ -232,9 +235,11 @@ async function exchange(request: Request): Promise<ExchangeResult> {
       throw new Error('Window ownership changed')
     }
     releaseRequested = true
+    skipClosedScreen(sideKey)
     await releaseWindowItem(sideKey)
     const after = await snapshot()
     if (claims(after, sideKey).length) {
+      unskipClosedScreen(sideKey)
       throw new Error('Window release refused')
     }
     return ownsTabs(after, MAIN, side) &&

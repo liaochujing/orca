@@ -3,6 +3,7 @@ import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
+import { endSidebarDropHint } from '@/custom/desk-drop-hint'
 import type {
   WorktreeSidebarDragPoint,
   WorktreeSidebarDragSession
@@ -66,6 +67,8 @@ export function useWorktreeDragRuntime(args: {
       window.cancelAnimationFrame(drag.frameId)
     }
     drag.preview?.remove()
+    // Every way a drag ends meets here; the cross-window hint must not outlive it.
+    endSidebarDropHint(null)
     worktreePointerDragRef.current = null
     setSidebarPointerDragDocumentStyles(false)
     setDragOverStatus(null)
