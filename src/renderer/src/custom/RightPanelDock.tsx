@@ -98,11 +98,12 @@ export function RightPanelDock({
       <div
         ref={panelRef}
         data-right-panel-floating={floating ? '' : undefined}
-        // Above pane overlays (z-50, earlier in the DOM), under portaled dialogs, menus and tooltips.
+        // Above the workspace (pane layers are isolated at z-10), under the floating terminal (45),
+        // toasts (47) and portaled dialogs, menus and tooltips.
         className={
           floating
             ? cn(
-                'absolute inset-y-0 right-0 z-50 flex bg-(--shell-frame)',
+                'absolute inset-y-0 right-0 z-[44] flex bg-(--shell-frame)',
                 open && 'shadow-floating'
               )
             : 'contents'
