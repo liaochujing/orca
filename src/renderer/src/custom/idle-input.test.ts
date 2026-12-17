@@ -72,6 +72,18 @@ describe('desk input marks', () => {
     expect(inputBoundary('tab-g:leaf')).toBeGreaterThan(1000)
   })
 
+  it('carries the line to another window or the next run', async () => {
+    observeDeskTerminalInput('tab-h:leaf', 'ls\r')
+    observeDeskTerminalInput('tab-i:leaf', 'echo ')
+    vi.resetModules()
+    // A fresh module is what another window or the next start sees: only storage survives.
+    const next = await import('./idle-input')
+    next.observeDeskTerminalInput('tab-h:leaf', '/clear\r')
+    expect(next.inputBoundary('tab-h:leaf')).toBeGreaterThan(0)
+    next.observeDeskTerminalInput('tab-i:leaf', '/clear\r')
+    expect(next.inputBoundary('tab-i:leaf')).toBe(0)
+  })
+
   it('records only the masked shape of bytes nobody typed, a few per pane', () => {
     expect(untypedInputShape('\x1b[?62;22c\x1b]11;rgb:1e1e/1e1e/1e1e\x07')).toBe(
       'E[?##;##cE]##;aaa:#a#a/#a#a/#a#e^'

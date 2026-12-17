@@ -7,6 +7,9 @@ import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 const marks = new Map<string, number>()
 const prefixes = new Map<string, number>()
 const key = 'orca.custom.idleInput.v1:'
+// How much of `/clear` the current line holds (-1: something else). A number only, so another
+// window or the next run picks the line up where it was instead of guessing.
+const lineKey = 'orca.custom.idleLine.v1:'
 const limit = 2048
 function put(map: Map<string, number>, scope: string, value: number) {
   if (map.size >= limit && !map.has(scope)) {
@@ -24,8 +27,40 @@ if (desktopLiteAvailable) {
       const scope = event.key.slice(key.length)
       marks.delete(scope)
       prefixes.delete(scope)
+    } else if (event.key?.startsWith(lineKey)) {
+      prefixes.delete(event.key.slice(lineKey.length))
     }
   })
+}
+
+function setLine(pane: string, prefix: number): void {
+  if (prefixes.get(pane) === prefix) {
+    return
+  }
+  put(prefixes, pane, prefix)
+  try {
+    window.localStorage.setItem(lineKey + pane, String(prefix))
+  } catch {
+    // This window still tracks the line; another one falls back to unknown.
+  }
+}
+
+function lineOf(pane: string): number {
+  const known = prefixes.get(pane)
+  if (known !== undefined) {
+    return known
+  }
+  try {
+    const stored = window.localStorage.getItem(lineKey + pane)
+    const prefix = stored === null ? Number.NaN : Number(stored)
+    if (Number.isInteger(prefix) && prefix >= -1 && prefix <= 6) {
+      return prefix
+    }
+  } catch {
+    // Fall through to what the input mark can tell.
+  }
+  // Typed in before the line was recorded: it may hold half a command. Never typed in: empty.
+  return inputBoundary(pane) === 0 ? -1 : 0
 }
 
 export function inputBoundary(scope: string): number | undefined {
@@ -102,7 +137,7 @@ export function observeDeskChatCommand(
 /** A line the draft box submitted outside the input path starts the next line empty. */
 export function endDeskLine(pane: string): void {
   if (desktopLiteAvailable) {
-    put(prefixes, pane, 0)
+    setLine(pane, 0)
   }
 }
 
@@ -111,7 +146,7 @@ export function invalidateDeskLine(pane: string): void {
   if (!desktopLiteAvailable) {
     return
   }
-  put(prefixes, pane, -1)
+  setLine(pane, -1)
   markDeskInput(pane, 0)
 }
 
@@ -127,11 +162,8 @@ export function observeDeskTerminalInput(pane: string, data: string): void {
   if (!desktopLiteAvailable || !data) {
     return
   }
-  // Another window or an earlier run may have left a half-typed line; only a pane never typed in,
-  // or one whose last input was a /clear, is known to start empty here.
-  const start = prefixes.get(pane) ?? (inputBoundary(pane) === 0 ? -1 : 0)
-  const result = readClearInput(start, data)
-  put(prefixes, pane, result.prefix)
+  const result = readClearInput(lineOf(pane), data)
+  setLine(pane, result.prefix)
   markDeskInput(pane, result.cleared ? Date.now() : 0)
 }
 
