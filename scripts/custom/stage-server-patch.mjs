@@ -107,6 +107,27 @@ function officialJavaScript(slotDir) {
   return [...topLevel, ORCAD_CLI_ENTRY_FILENAME].sort()
 }
 
+// JavaScript the official tarball ships that this overlay deliberately keeps: third-party module
+// code (node-pty, watcher), the phone web page, and the packer's fixed serve-selection script.
+const KEPT_JAVASCRIPT = [
+  /^orcad\/node_modules\//,
+  /^orcad\/out\/mobile-web\//,
+  /^out\/main\/orcad\/orcad-local-serve-selection-entry\.js$/
+]
+// Built here but not shipped in the Linux server tarball.
+const BUILT_NOT_SHIPPED = new Set(['daemon-relay-entry.js'])
+
+/** Any script in the tree that is neither rebuilt nor knowingly kept means upstream moved code. */
+function unexpectedJavaScript(topDir, official) {
+  const rebuilt = new Set(official.map((file) => `${SLOT}/${file}`))
+  return listEntries(topDir).filter(
+    (file) =>
+      /\.(?:js|mjs|cjs)$/.test(file) &&
+      !rebuilt.has(file) &&
+      !KEPT_JAVASCRIPT.some((pattern) => pattern.test(file))
+  )
+}
+
 // Mirrors build-orcad.mjs's buildForkedChild: flat beside orcad.js under the source basename.
 function buildChild(entryPoint, outfile) {
   return build({
@@ -213,6 +234,22 @@ async function main() {
         throw new Error(`${SLOT}/${file} is ${actual}; this checkout expects ${expected}`)
       }
     }
+    // The official build must come from the tag this branch is based on.
+    const officialCommit = JSON.parse(
+      readFileSync(join(slotDir, ORCAD_CLI_PACKAGE_FILENAME), 'utf8')
+    ).commit
+    const tagCommit = git('rev-parse', '--verify', '--quiet', `v${version}^{commit}`)
+    if (!tagCommit || tagCommit !== officialCommit) {
+      throw new Error(
+        `The official tarball was built from ${officialCommit}; tag v${version} here is ${tagCommit || 'missing'}`
+      )
+    }
+    if (
+      spawnSync('git', ['merge-base', '--is-ancestor', tagCommit, 'HEAD'], { cwd: ROOT }).status !==
+      0
+    ) {
+      throw new Error(`HEAD is not based on v${version}; sync this branch to the tag first`)
+    }
     const officialOrcadVersion = readFileSync(join(slotDir, ORCAD_VERSION_FILENAME), 'utf8').trim()
     const hashOptions = { target: TARGET, agentBrowserFilename: null, standalone: false }
     // Same artifact list as the official pack, or this checkout no longer matches the base.
@@ -239,6 +276,12 @@ async function main() {
     if (missing.length > 0) {
       throw new Error(`The build no longer emits official files: ${missing.join(', ')}`)
     }
+    const unexpected = unexpectedJavaScript(top, official)
+    if (unexpected.length > 0) {
+      throw new Error(
+        `The official tarball ships scripts this overlay neither rebuilds nor keeps: ${unexpected.join(', ')}`
+      )
+    }
     const replaced = {}
     for (const file of official) {
       copyFileSync(join(jsDir, file), join(slotDir, file))
@@ -247,8 +290,11 @@ async function main() {
     const builtOnly = listEntries(jsDir).filter(
       (file) => file.endsWith('.js') && !official.includes(file)
     )
-    if (builtOnly.length > 0) {
-      log(`not shipped by the official tarball, left out: ${builtOnly.join(', ')}`)
+    const unknownBuilt = builtOnly.filter((file) => !BUILT_NOT_SHIPPED.has(file))
+    if (unknownBuilt.length > 0) {
+      throw new Error(
+        `The build emits scripts the official tarball does not ship: ${unknownBuilt.join(', ')}; decide whether the server needs them`
+      )
     }
     writeFileSync(
       join(slotDir, ORCAD_CLI_PACKAGE_FILENAME),

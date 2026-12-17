@@ -941,7 +941,7 @@ cmd_server_package() {
     rm -f -- "$old" "$old.sha256"
   done < <(ls -1t "$out_dir"/orca-server-linux-x64-*-custom-*.tar.gz 2>/dev/null | tail -n +4)
   echo "[READY] Verified custom server package pulled to: ${out_dir}/${name}"
-  echo "        Install it with: ./scripts/custom/deploy-server.sh install"
+  echo "        Install it with: ./scripts/custom/deploy-server.sh install $(printf '%q' "$(cd "$out_dir" && pwd)/${name}")"
 }
 
 cmd_clean() {

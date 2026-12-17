@@ -111,18 +111,22 @@ fi
 ensure_base
 [[ -d node_modules ]] || { echo "[ERROR] Run: pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages" >&2; exit 1; }
 mkdir -p "$OUT_DIR"
+# Stage and smoke in a candidate directory; only a package that passed lands in OUT_DIR, where
+# deploy-server.sh picks the newest one.
+CANDIDATE="$(mktemp -d "$OUT_DIR/.candidate-XXXXXX")"
+trap 'rm -rf -- "$CANDIDATE"' EXIT
 # The worker smokes also write to stdout; the result is the last line.
 RESULT="$(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/custom/stage-server-patch.mjs \
-  --base "$BASE" --base-sha256 "$(awk '{print $1; exit}' "$BASE_SHA_FILE")" --out-dir "$OUT_DIR" | tail -n 1)"
+  --base "$BASE" --base-sha256 "$(awk '{print $1; exit}' "$BASE_SHA_FILE")" --out-dir "$CANDIDATE" | tail -n 1)"
 ARCHIVE="$(printf '%s' "$RESULT" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["archive"])')"
-echo "[INFO] Staged $ARCHIVE"
+echo "[INFO] Staged $(basename "$ARCHIVE")"
 
 # A subshell, so its EXIT trap cleans up whatever way the smoke ends.
 smoke_terminal() (
   # runtime-serve-terminal-smoke.mjs runs <repo>/out/orcad with <repo>/out/runtimes beside it.
   for link in out/orcad out/runtimes; do
-    if [[ -e "$link" && ! -L "$link" ]]; then
-      echo "[ERROR] $link is a real directory; move it away before the terminal smoke." >&2
+    if [[ -e "$link" || -L "$link" ]]; then
+      echo "[ERROR] $link already exists; move it away before the terminal smoke." >&2
       exit 1
     fi
   done
@@ -132,8 +136,8 @@ smoke_terminal() (
   trap "rm -f out/orcad out/runtimes; pkill -f -- '$tree' 2>/dev/null || true; rm -rf -- '$tree'" EXIT
   tar -xzf "$ARCHIVE" -C "$tree" --strip-components=1
   mkdir -p out
-  ln -sfn "$tree/orcad" out/orcad
-  ln -sfn "$tree/runtimes" out/runtimes
+  ln -s "$tree/orcad" out/orcad
+  ln -s "$tree/runtimes" out/runtimes
   ORCA_SMOKE_PORT_OFFSET="${ORCA_SMOKE_PORT_OFFSET:-137}" ORCA_BACKGROUND_LAUNCH=1 \
     node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
     config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke.mjs --target orcad
@@ -144,7 +148,17 @@ if [[ "$SMOKE" -eq 1 ]]; then
   node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "$ARCHIVE"
   echo "[INFO] Smoke 2/2: orcad-server.js, repo, worktree, terminal round trip ..."
   smoke_terminal
+else
+  echo "[WARN] Smokes skipped (--no-smoke)."
 fi
 
-(cd "$(dirname "$ARCHIVE")" && sha256sum -c "$(basename "$ARCHIVE").sha256")
-echo "[READY] $ARCHIVE"
+NAME="$(basename "$ARCHIVE")"
+(cd "$CANDIDATE" && sha256sum -c --quiet "$NAME.sha256")
+mv -f -- "$ARCHIVE.sha256" "$OUT_DIR/$NAME.sha256.part-$$"
+mv -f -- "$ARCHIVE" "$OUT_DIR/$NAME"
+mv -f -- "$OUT_DIR/$NAME.sha256.part-$$" "$OUT_DIR/$NAME.sha256"
+# Keep the three newest packages; installed trees live under ~/.local/share/orca-server.
+while IFS= read -r old; do
+  rm -f -- "$old" "$old.sha256"
+done < <(ls -1t "$OUT_DIR"/orca-server-linux-x64-*-custom-*.tar.gz 2>/dev/null | tail -n +4)
+echo "[READY] $OUT_DIR/$NAME"
