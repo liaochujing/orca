@@ -105,7 +105,9 @@ export async function closeIdle(
     return false
   }
   const original = current(item)
-  if (!original || (automatic && (original.item.visible || original.startup))) {
+  // A paired host's terminal carries no startup mark, so only this computer's terminals close on their own.
+  const unmarkedRemote = original?.item.kind === 'terminal' && !!original.environment
+  if (!original || (automatic && (original.item.visible || original.startup || unmarkedRemote))) {
     return false
   }
   closing.add(item.identity)
@@ -213,12 +215,7 @@ export async function closeBackgroundIdle(enabled: () => boolean) {
     if (!enabled() || deskPanelOpen()) {
       return
     }
-    if (
-      c.item.visible ||
-      c.startup ||
-      (c.item.kind === 'agent-session' && c.environment) ||
-      refused.has(c.item.identity)
-    ) {
+    if (c.item.visible || c.startup || c.environment || refused.has(c.item.identity)) {
       continue
     }
     if (!(await closeIdle(c.item, true, enabled).catch(() => false)) && enabled()) {

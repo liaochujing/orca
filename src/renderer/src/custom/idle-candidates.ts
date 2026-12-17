@@ -91,6 +91,14 @@ function chat(tab: Tab) {
   }
 }
 
+// A terminal started by a launch command may have no hook entry; read its foreground agent as upstream does.
+function foregroundAgent(state: ReturnType<typeof useAppStore.getState>, scope: string) {
+  const foreground = state.paneForegroundAgentByPaneKey[scope]
+  return foreground && !foreground.shellForeground && !foreground.routingRevoked
+    ? (foreground.agent ?? undefined)
+    : undefined
+}
+
 function terminal(tab: Tab) {
   const state = useAppStore.getState()
   const id = tab.entityId
@@ -162,7 +170,7 @@ function terminal(tab: Tab) {
     version: entry?.updatedAt,
     pty,
     environment: remote?.environmentId ?? undefined,
-    agent: entry?.agentType,
+    agent: entry?.agentType ?? foregroundAgent(state, scope),
     // A startup command can run inside the shell, where no process proof can see it.
     startup: openedWithCommand(record)
   }
