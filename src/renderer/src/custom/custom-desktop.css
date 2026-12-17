@@ -44,7 +44,12 @@
   background-color: var(--shell-frame);
 }
 
-/* 6px physical gutters between split cards replace the 1px hairline. */
+/* Windows card margins supply 4px of the 6px gutter. Keep the same 10px pointer target. */
+:root[data-win-desk] {
+  --split-card-gutter: 2px;
+  --split-card-grab: -4px;
+}
+
 [data-has-split-groups] .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: var(--split-card-gutter);
 }
@@ -56,13 +61,13 @@
 [data-has-split-groups]
   .tab-group-split-resize-handle.is-gutter.is-vertical
   > .tab-group-split-grab {
-  inset: 0 -2px;
+  inset: 0 var(--split-card-grab, -2px);
 }
 
 [data-has-split-groups]
   .tab-group-split-resize-handle.is-gutter.is-horizontal
   > .tab-group-split-grab {
-  inset: -2px 0;
+  inset: var(--split-card-grab, -2px) 0;
 }
 
 /* Quiet centered pill grip at rest; crisp accent highlight on hover/drag/focus. */
@@ -303,33 +308,80 @@
   --orbit-time: 6s;
 }
 
-/* Each edge clips the same tapered highlight. Opposite edges run half a lap apart. */
+/* Reserve the outside half of the sweep while idle too, so activity never resizes the PTY. */
+:root[data-win-desk] [data-split-group] {
+  margin: 2px;
+}
+:root[data-win-desk] [data-split-group][data-win-pane-activity='working'] {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+:root[data-win-desk] [data-split-group] > [data-tab-group-strip-id] {
+  border-radius: calc(var(--split-card-radius) - 1.5px) calc(var(--split-card-radius) - 1.5px) 0 0;
+}
+:root[data-win-desk] [data-split-group] > .win-pane-sweep {
+  inset: calc(-2px - var(--win-frame-stroke, 1px));
+  border-radius: calc(var(--split-card-radius) + 2px);
+}
+
+[data-single-group-frame] > .win-pane-sweep::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+  border-radius: calc(var(--split-card-radius) - 3.5px);
+}
+
+/* The two bevels share a centerline. Opposite edges run half a lap apart. */
 .win-pane-sweep > span {
   position: absolute;
   top: 0;
   left: 0;
   width: min(40cqw + 40cqh, 600px);
-  height: 10px;
+  height: calc(4px + var(--win-frame-stroke, 1px));
   transform-origin: top left;
   transform: translateX(-100%);
-  background: radial-gradient(
-    ellipse 64% 100% at 80% 0%,
-    color-mix(in srgb, currentColor 58%, transparent),
-    transparent
+  clip-path: polygon(
+    0 40%,
+    26% 32%,
+    58% 12%,
+    76% 1%,
+    84% 0%,
+    90% 5%,
+    96% 25%,
+    100% 45%,
+    100% 55%,
+    96% 75%,
+    90% 95%,
+    84% 100%,
+    76% 99%,
+    58% 88%,
+    26% 68%,
+    0 60%
   );
-  mask-image: linear-gradient(90deg, transparent, black 68%, black 86%, transparent);
-}
-.win-pane-sweep > span::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3.5px;
-  clip-path: polygon(0 0, 100% 0, 96% 38%, 89% 90%, 83% 100%, 73% 95%, 44% 56%, 0 12%);
-  background: radial-gradient(
-    ellipse 18% 43% at 83% 43%,
-    color-mix(in srgb, currentColor 25%, var(--color-white)),
-    currentColor
-  );
+  --rim: color-mix(in srgb, currentColor 58%, black);
+  --glint: color-mix(in srgb, currentColor 38%, white);
+  background:
+    radial-gradient(ellipse 11% 43% at 82% 43%, white, transparent 95%),
+    linear-gradient(
+      119deg,
+      transparent 44%,
+      rgb(255 255 255 / 25%) 56%,
+      transparent 58% 68%,
+      rgb(255 255 255 / 40%) 75%,
+      transparent 77% 83%,
+      rgb(255 255 255 / 25%) 85%,
+      transparent 90%
+    ),
+    linear-gradient(
+      var(--rim) 3%,
+      currentColor 17%,
+      var(--glint) 30%,
+      currentColor 49%,
+      var(--rim) 75%,
+      currentColor 94%
+    );
+  mask-image: linear-gradient(90deg, transparent, black 65% 88%, transparent);
 }
 .win-pane-sweep > span:first-child {
   transform: translateX(calc(50cqw - 50%));
@@ -390,7 +442,7 @@
   }
 }
 @media (forced-colors: active) {
-  .win-pane-sweep > span::before {
+  .win-pane-sweep > span {
     forced-color-adjust: none;
     background: Highlight;
   }
