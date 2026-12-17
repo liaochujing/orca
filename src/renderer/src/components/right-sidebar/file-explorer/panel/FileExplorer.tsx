@@ -82,7 +82,6 @@ function FileExplorerFiles(): React.JSX.Element {
   const collapseAllDirs = appStoreActions.collapseAllDirs
   const activeFileId = useAppStoreKey('activeFileId')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
-  const showDotfiles = useWorktreeDotfilesShown(activeWorktreeId)
 
   const savedRoot = useAppStoreKey(
     'explorerDisplayRootByWorktree',
@@ -94,6 +93,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
   const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
+  const showDotfiles = useWorktreeDotfilesShown(activeWorktreeId, worktreePath)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
   const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
