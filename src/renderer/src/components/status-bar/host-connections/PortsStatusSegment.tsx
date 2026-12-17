@@ -1,3 +1,5 @@
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-actions'
+import { desktopLite } from '@/custom/desktop-lite'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import React, { useCallback, useMemo, useState } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
@@ -25,7 +27,7 @@ import { appStoreActions } from '@/store/actions'
 
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
-  const scan = useAppStoreKey(
+  const aggregate = useAppStoreKey(
     'workspacePortScan',
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
@@ -36,14 +38,28 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     hasOpened ? activeWorktreeId : null
   )
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
+  const [requestedKey, setRequestedKey] = useState<string | null>(null)
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
   const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
 
+  // In lite mode only the host requested by this opening has a fresh result.
+  const scan = desktopLite
+    ? open && requestedKey && !openScanPending
+      ? scansByKey[requestedKey]
+      : null
+    : aggregate
+  const portLabel = t('auto.components.status.bar.PortsStatusSegment.c22ea609fd', 'Ports')
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
   const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
-  const unavailableHosts = useMemo(() => getUnavailableWorkspacePortHosts(scansByKey), [scansByKey])
+  const unavailableHosts = useMemo(
+    () =>
+      getUnavailableWorkspacePortHosts(
+        desktopLite ? (requestedKey && scan ? { [requestedKey]: scan } : {}) : scansByKey
+      ),
+    [requestedKey, scan, scansByKey]
+  )
   const hostLabel = useCallback(
     (host: WorkspacePortHostRef, hostScanKey: string, platform: NodeJS.Platform | null) => {
       if (host.kind === 'local') {
@@ -90,6 +106,9 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
       const runtimeTarget = runtimeRpcTargetForAuthorityKey(
         getExecutionHostIdForWorktree(state, state.activeWorktreeId)
       )
+      if (desktopLite) {
+        setRequestedKey(runtimeTarget ? workspacePortScanKeyForTarget(runtimeTarget) : null)
+      }
       if (!runtimeTarget) {
         return
       }
@@ -108,39 +127,54 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
-              aria-label={t(
-                'auto.components.status.bar.PortsStatusSegment.portsAria',
-                'Ports, {{count}} workspace ports',
-                { count: workspacePortCount, defaultValue_one: 'Ports, {{count}} workspace port' }
-              )}
+              aria-label={
+                desktopLite
+                  ? portLabel
+                  : t(
+                      'auto.components.status.bar.PortsStatusSegment.portsAria',
+                      'Ports, {{count}} workspace ports',
+                      {
+                        count: workspacePortCount,
+                        defaultValue_one: 'Ports, {{count}} workspace port'
+                      }
+                    )
+              }
             >
               {refreshing ? (
                 <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
               ) : (
                 <Plug className="size-3 text-muted-foreground" />
               )}
-              <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-                {workspacePortCount}
-              </span>
+              {!desktopLite && (
+                <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+                  {workspacePortCount}
+                </span>
+              )}
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {externalPorts.length > 0
-            ? t(
-                'auto.components.status.bar.PortsStatusSegment.portsTooltipWithExternal',
-                'Ports — {{count}} workspace ports · {{externalCount}} external',
-                {
-                  count: workspacePortCount,
-                  externalCount: externalPorts.length,
-                  defaultValue_one: 'Ports — {{count}} workspace port · {{externalCount}} external'
-                }
-              )
-            : t(
-                'auto.components.status.bar.PortsStatusSegment.portsTooltip',
-                'Ports — {{count}} workspace ports',
-                { count: workspacePortCount, defaultValue_one: 'Ports — {{count}} workspace port' }
-              )}
+          {desktopLite
+            ? portLabel
+            : externalPorts.length > 0
+              ? t(
+                  'auto.components.status.bar.PortsStatusSegment.portsTooltipWithExternal',
+                  'Ports — {{count}} workspace ports · {{externalCount}} external',
+                  {
+                    count: workspacePortCount,
+                    externalCount: externalPorts.length,
+                    defaultValue_one:
+                      'Ports — {{count}} workspace port · {{externalCount}} external'
+                  }
+                )
+              : t(
+                  'auto.components.status.bar.PortsStatusSegment.portsTooltip',
+                  'Ports — {{count}} workspace ports',
+                  {
+                    count: workspacePortCount,
+                    defaultValue_one: 'Ports — {{count}} workspace port'
+                  }
+                )}
         </TooltipContent>
       </Tooltip>
 

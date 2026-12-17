@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -150,20 +151,21 @@ export function LocalWorkspacePortsPanel({
   ])
 
   // Scope WorkspacePortScanner's shared 30s results instead of starting another poll loop.
-  const displayScan = isVisible && scanKey ? (scansByKey[scanKey] ?? null) : null
-  const hasDisplayScan = displayScan !== null
   const firstScanRequestedKeyRef = useRef<string | null>(null)
   const { pending: firstScanPending, scan: scanFirstView } = useQuietPortScan()
+  const displayScan =
+    isVisible && scanKey && !(desktopLite && firstScanPending)
+      ? (scansByKey[scanKey] ?? null)
+      : null
+  const hasDisplayScan = displayScan !== null
 
   // Background scans publish silently, so opening the panel before any result scans once in view.
   useEffect(() => {
-    if (
-      !isVisible ||
-      !runtimeTarget ||
-      !scanKey ||
-      hasDisplayScan ||
-      firstScanRequestedKeyRef.current === scanKey
-    ) {
+    if (!isVisible || !runtimeTarget || !scanKey) {
+      firstScanRequestedKeyRef.current = null
+      return
+    }
+    if ((!desktopLite && hasDisplayScan) || firstScanRequestedKeyRef.current === scanKey) {
       return
     }
     firstScanRequestedKeyRef.current = scanKey

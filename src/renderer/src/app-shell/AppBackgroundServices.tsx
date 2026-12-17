@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { AgentHibernationGate } from '../lib/agent-session/hibernation/AgentHibernationGate'
@@ -41,7 +42,7 @@ export function AppBackgroundServices(): React.JSX.Element {
   return (
     <>
       <NativeChatVisualGuestThemePublisher />
-      <WorkspacePortScanner enabled={workspaceSessionReady} />
+      {!desktopLite && <WorkspacePortScanner enabled={workspaceSessionReady} />}
       <ActiveWorkspaceSyncGate />
       {desktop && window.api?.platform?.get().platform === 'darwin' ? (
         <MacosTccPromptNoticeHost />

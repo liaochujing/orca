@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useMemo } from 'react'
 import { Globe } from 'lucide-react'
 import { toast } from 'sonner'
@@ -55,7 +56,7 @@ export function BrowserNewTabPage({
   const repo = useRepoById(worktree?.repoId ?? null) ?? undefined
   const runtimeTarget = useWorktreeRuntimeTarget(worktreeId)
   const servers: BrowserNewTabServerContext = {
-    servers: useBrowserNewTabServers(worktreeId, runtimeTarget),
+    servers: useBrowserNewTabServers(worktreeId, desktopLite ? null : runtimeTarget),
     runtimeTarget,
     openInPlace: !serversElsewhere
   }

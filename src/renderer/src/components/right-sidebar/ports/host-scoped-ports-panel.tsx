@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -76,6 +77,10 @@ export function HostScopedPortsPanel({
 
   useEffect(() => {
     if (!isVisible) {
+      return
+    }
+    if (desktopLite) {
+      void refresh()
       return
     }
     return installWindowVisibilityInterval({

@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
@@ -25,7 +26,8 @@ export async function refreshWorkspacePortScanForTarget(
     publish({
       platform: previous?.platform ?? 'unknown',
       scannedAt: Date.now(),
-      ports: previous?.ports ?? [],
+      // A cached PID may have been reused since the last manual scan.
+      ports: desktopLite ? [] : (previous?.ports ?? []),
       unavailableReason:
         message ||
         translate(
