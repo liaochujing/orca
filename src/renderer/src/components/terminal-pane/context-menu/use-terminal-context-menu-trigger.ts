@@ -141,8 +141,12 @@ export function useTerminalContextMenuTrigger({
     onContextMenuCapture,
     onQuote: selection.quote,
     onMouseDownCapture(event) {
-      if (event.button === 2 && (!rightClickToPaste || event.ctrlKey)) {
+      if (event.button === 0) {
+        selection.begin(findClickedPane(event.target), event.nativeEvent)
+      } else if (event.button === 2 && (!rightClickToPaste || event.ctrlKey)) {
         selection.press(findClickedPane(event.target))
+      } else {
+        selection.clear()
       }
       capturePaste(event)
     },

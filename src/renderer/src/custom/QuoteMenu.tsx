@@ -10,7 +10,7 @@ import {
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipboard/terminal-clipboard-selection-text'
+import { MAX_QUOTE } from './terminal-quote-drag'
 import { liveTerminals, type TerminalTarget } from './terminal-registry'
 import { deskPanelOpen, requestDeskPanel } from './DeskPanel'
 import { deskWindows, askWindow, type DeskQuery, type DeskTerminal } from './desk-requests'
@@ -32,7 +32,6 @@ function ref(t: TerminalTarget): DeskTerminal {
     worktreeId: workspaceRefForRenderer(t.context.worktreeId, t.host).workspaceKey
   }
 }
-const MAX_QUOTE = 128 * 1024
 export function answerTerminalQuery(q: Extract<DeskQuery, { kind: 'terminals' | 'quote' }>) {
   const local = liveTerminals()
   if (q.kind === 'terminals') {
@@ -169,10 +168,7 @@ function PasteQuote({ finish }: { finish: (value: string) => void }) {
   )
 }
 
-export async function quoteSelection(
-  t: TerminalTarget,
-  text = readTerminalClipboardSelection(t.pane.terminal)
-) {
+export async function quoteSelection(t: TerminalTarget, text: string) {
   if (!t.current()) {
     toast.error(desktopCopy('sourceChanged'))
     return

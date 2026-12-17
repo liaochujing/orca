@@ -7,7 +7,10 @@ import { stripTerminalSelectionGutter } from '../../../../../shared/terminal/out
  * minus the left gutter the agent CLI painted them behind (#19770).
  */
 export function readTerminalClipboardSelection(terminal: Pick<Terminal, 'getSelection'>): string {
-  const selection = terminal.getSelection()
+  return formatTerminalSelection(terminal.getSelection())
+}
+
+export function formatTerminalSelection(selection: string): string {
   // Missing legacy settings retain the default trimming behavior.
   if (useAppStore.getState().settings?.terminalCopyTrimsGutter === false) {
     return selection
