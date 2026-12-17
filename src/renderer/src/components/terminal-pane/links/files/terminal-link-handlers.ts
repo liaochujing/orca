@@ -1,10 +1,10 @@
+import { fileLinksOnRow, standaloneDriveLink } from './terminal-file-link-readings'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { FileLinkTarget } from './terminal-file-link-target'
 import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { extractTerminalFileLinkReadings } from '../../../../../../shared/terminal/links/terminal-links'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -20,10 +20,7 @@ import {
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
-import {
-  rangeForParsedFileLink,
-  type WrappedLogicalLine
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+import type { WrappedLogicalLine } from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   getTerminalHtmlFileOpenHint,
   getTerminalOrcaFileOpenHint,
@@ -172,34 +169,30 @@ export function createFilePathLinkProvider(
       const buffer = pane.terminal.buffer.active
       const cwd = deps.getPaneLinkCwd?.(paneId) ?? startupCwd
       const windowsHost = isWindowsFileLinkHost(cwd, worktreePath)
-      // Why: xterm hit-tests only the hovered row, so checking the rest of a long line wastes host stats.
-      const rowLinks = buildCandidateLogicalLinesForBufferPosition(
-        buffer,
-        bufferLineNumber
-      ).flatMap((logicalLine) => {
-        const { links, guesses, repoRootGuesses } = extractTerminalFileLinkReadings(
-          logicalLine.text,
-          windowsHost
-        )
-        // Why guesses too: every reading below is shown only once the host finds its file.
-        return [
-          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
-          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
-        ].flatMap(({ parsed, fromRepoRoot }) => {
-          const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
-          return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
-            ? [{ logicalLine, parsed, range, fromRepoRoot }]
-            : []
-        })
-      })
+      const rowLinks = fileLinksOnRow(buffer, bufferLineNumber, windowsHost)
       if (rowLinks.length === 0) {
         callback(undefined)
         return
       }
 
-      const pathExists = createTerminalPathExistenceBatch()
       const linkHost = paneFileLinkHost(deps, paneId, cwd)
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
+      const handlers = (target: FileLinkTarget) =>
+        fileLinkHandlers(
+          pane,
+          deps,
+          target,
+          linkHost.runtimeEnvironmentId,
+          terminalHandle,
+          openLinkHint
+        )
+      const immediate = standaloneDriveLink(buffer, rowLinks, linkHost)
+      if (immediate) {
+        const { range, text, target } = immediate
+        callback([{ range, text, ...handlers(target) }])
+        return
+      }
+      const pathExists = createTerminalPathExistenceBatch()
       const repoRootHost = probeRepoRootFileLinkHost(
         linkHost,
         rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
@@ -225,14 +218,7 @@ export function createFilePathLinkProvider(
             link: {
               range,
               text: parsed.displayText,
-              ...fileLinkHandlers(
-                pane,
-                deps,
-                target,
-                linkHost.runtimeEnvironmentId,
-                terminalHandle,
-                openLinkHint
-              )
+              ...handlers(target)
             }
           }
         })
