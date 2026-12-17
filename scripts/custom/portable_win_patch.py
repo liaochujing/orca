@@ -14,7 +14,12 @@ from pathlib import Path
 
 def sha256(path: Path) -> str:
     with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
+        if hasattr(hashlib, "file_digest"):
+            return hashlib.file_digest(file, "sha256").hexdigest()
+        digest = hashlib.sha256()
+        while chunk := file.read(4 * 1024 * 1024):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 
 def windows_text(text: str) -> bytes:
@@ -88,8 +93,8 @@ def build_full_guide_text(version: str) -> str:
 
 
 def create_zip_archive(src_dir: Path, zip_path: Path) -> None:
-    """Create a standard Deflate ZIP from `src_dir` contents using multi-threaded `7z` when available."""
-    seven_zip = shutil.which("7z")
+    """Create a standard Deflate ZIP from `src_dir` contents using multi-threaded `7z`/`7zz` when available."""
+    seven_zip = shutil.which("7z") or shutil.which("7zz")
     if seven_zip:
         proc = subprocess.run(
             [seven_zip, "a", "-tzip", "-mx=5", "-mmt=on", str(zip_path), "."],

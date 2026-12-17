@@ -6,9 +6,14 @@
 # self-contained full Windows update package (`Orca-Windows-<ver>-custom-<hash>.zip`) that can
 # upgrade any installed Windows Orca version directly without pre-updating the local client.
 #
+# On WSL, automatically offloads heavy JS compilation & ZIP compression to `5090` when the SSH
+# alias resolves (pass `--local` or `ORCA_BUILD_LOCAL=1` to force a local WSL build).
+#
 # Usage:
 #   ./scripts/custom/build-win-patch.sh [options]
-#     --skip-build                 Reuse existing local out/ build artifacts
+#     --remote [HOST]              Offload build & packaging to SSH host (default: 5090)
+#     --local                      Force local build (disable automatic WSL -> 5090 offload)
+#     --skip-build                 Reuse existing out/ build artifacts
 #     --full-js                    Run full JS release build (includes mobile-web)
 #     --portable-dir DIR           Output directory for full ZIP + .sha256 (default: /mnt/d/Orca/Updates)
 #     --no-portable                Skip generating portable ZIP (use with --stage-dir)
@@ -24,26 +29,91 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
+FORCE_LOCAL="${ORCA_BUILD_LOCAL:-0}"
+FORCE_REMOTE=0
+REMOTE_HOST="${ORCA_REMOTE_HOST:-5090}"
 SKIP_BUILD=0
 FULL_JS=0
 WIN_RESOURCES=""
 STAGE_ARGS=()
+REMOTE_PKG_ARGS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --skip-build) SKIP_BUILD=1; shift ;;
-    --full-js) FULL_JS=1; shift ;;
-    --portable-dir) STAGE_ARGS+=("--portable-dir" "$2"); shift 2 ;;
-    --no-portable) STAGE_ARGS+=("--no-portable"); shift ;;
-    --stage-dir) STAGE_ARGS+=("--stage-dir" "$2"); shift 2 ;;
-    --base-cache-dir) STAGE_ARGS+=("--base-cache-dir" "$2"); shift 2 ;;
-    --official-installer) STAGE_ARGS+=("--official-installer" "$2"); shift 2 ;;
-    --refresh-base) STAGE_ARGS+=("--refresh-base"); shift ;;
-    --keep-installer) STAGE_ARGS+=("--keep-installer"); shift ;;
-    --win-resources) WIN_RESOURCES="$2"; STAGE_ARGS+=("--win-resources" "$2"); shift 2 ;;
-    --allow-version-mismatch) STAGE_ARGS+=("--allow-version-mismatch"); shift ;;
+    --local)
+      FORCE_LOCAL=1
+      shift
+      ;;
+    --remote)
+      FORCE_REMOTE=1
+      if [[ $# -ge 2 && "$2" != -* ]]; then
+        REMOTE_HOST="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --remote=*)
+      FORCE_REMOTE=1
+      REMOTE_HOST="${1#--remote=}"
+      shift
+      ;;
+    --skip-build)
+      SKIP_BUILD=1
+      REMOTE_PKG_ARGS+=("--skip-build")
+      shift
+      ;;
+    --full-js)
+      FULL_JS=1
+      REMOTE_PKG_ARGS+=("--full-js")
+      shift
+      ;;
+    --portable-dir)
+      STAGE_ARGS+=("--portable-dir" "$2")
+      REMOTE_PKG_ARGS+=("--portable-dir" "$2")
+      shift 2
+      ;;
+    --no-portable)
+      STAGE_ARGS+=("--no-portable")
+      REMOTE_PKG_ARGS+=("--no-portable")
+      shift
+      ;;
+    --stage-dir)
+      STAGE_ARGS+=("--stage-dir" "$2")
+      REMOTE_PKG_ARGS+=("--stage-dir" "$2")
+      shift 2
+      ;;
+    --base-cache-dir)
+      STAGE_ARGS+=("--base-cache-dir" "$2")
+      REMOTE_PKG_ARGS+=("--base-cache-dir" "$2")
+      shift 2
+      ;;
+    --official-installer)
+      STAGE_ARGS+=("--official-installer" "$2")
+      REMOTE_PKG_ARGS+=("--official-installer" "$2")
+      shift 2
+      ;;
+    --refresh-base)
+      STAGE_ARGS+=("--refresh-base")
+      REMOTE_PKG_ARGS+=("--refresh-base")
+      shift
+      ;;
+    --keep-installer)
+      STAGE_ARGS+=("--keep-installer")
+      REMOTE_PKG_ARGS+=("--keep-installer")
+      shift
+      ;;
+    --win-resources)
+      WIN_RESOURCES="$2"
+      STAGE_ARGS+=("--win-resources" "$2")
+      shift 2
+      ;;
+    --allow-version-mismatch)
+      STAGE_ARGS+=("--allow-version-mismatch")
+      shift
+      ;;
     -h|--help)
-      sed -n '2,21p' "$0"
+      sed -n '2,25p' "$0"
       exit 0
       ;;
     *)
@@ -52,6 +122,29 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+ssh_host_configured() {
+  local host="$1"
+  local resolved
+  resolved="$(ssh -G "$host" 2>/dev/null | awk '/^hostname / {print $2; exit}' || true)"
+  [[ -n "$resolved" ]] && { [[ "$resolved" != "$host" ]] || [[ "$resolved" == *.* ]] || [[ "$resolved" == *:* ]]; }
+}
+
+if [[ "$FORCE_REMOTE" -eq 1 ]]; then
+  if [[ -n "$WIN_RESOURCES" ]]; then
+    echo "[ERROR] --remote cannot be combined with legacy --win-resources." >&2
+    exit 1
+  fi
+  echo "[INFO] Offloading build to ${REMOTE_HOST}"
+  exec "$REPO_ROOT/scripts/custom/remote-5090.sh" --host "$REMOTE_HOST" package "${REMOTE_PKG_ARGS[@]}"
+fi
+
+if [[ "$FORCE_LOCAL" != "1" && -z "$WIN_RESOURCES" ]] \
+  && grep -qi microsoft /proc/version 2>/dev/null \
+  && ssh_host_configured "$REMOTE_HOST"; then
+  echo "[INFO] Offloading build to ${REMOTE_HOST} (pass --local to force local WSL build)"
+  exec "$REPO_ROOT/scripts/custom/remote-5090.sh" --host "$REMOTE_HOST" package "${REMOTE_PKG_ARGS[@]}"
+fi
 
 if [[ -n "$WIN_RESOURCES" && ( ! -d "$WIN_RESOURCES" || ! -f "$WIN_RESOURCES/app.asar" ) ]]; then
   echo "[ERROR] Windows Orca resources directory not found: $WIN_RESOURCES" >&2

@@ -55,7 +55,16 @@ def file_hashes(path: Path, need_sha512: bool = False) -> tuple[int, str, str | 
 
 def sha256_file(path: Path) -> str:
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        if hasattr(hashlib, "file_digest"):
+            return hashlib.file_digest(f, "sha256").hexdigest()
+        h = hashlib.sha256()
+        while chunk := f.read(4 * 1024 * 1024):
+            h.update(chunk)
+        return h.hexdigest()
+
+
+def find_7z() -> str | None:
+    return shutil.which("7z") or shutil.which("7zz")
 
 
 def read_asar_package_json(asar_path: Path) -> dict:
@@ -321,8 +330,9 @@ def extract_and_commit_base(
     ver_dir: Path,
     version: str,
 ) -> dict:
-    if not shutil.which("7z"):
-        raise RuntimeError("`7z` (p7zip-full) is required in WSL to unpack the official NSIS installer.")
+    seven_zip = find_7z()
+    if not seven_zip:
+        raise RuntimeError("`7z` or `7zz` is required to unpack the official NSIS installer.")
 
     ver_dir.mkdir(parents=True, exist_ok=True)
     # Clean up any leftover interrupted `.extracting-*` directories from crashed prior runs
@@ -339,7 +349,7 @@ def extract_and_commit_base(
 
         print(f"[INFO] Extracting $PLUGINSDIR/app-64.7z from {installer_path.name} ...")
         r1 = subprocess.run(
-            ["7z", "e", "-y", str(installer_path), "$PLUGINSDIR/app-64.7z", f"-o{nsis_dir}"],
+            [seven_zip, "e", "-y", str(installer_path), "$PLUGINSDIR/app-64.7z", f"-o{nsis_dir}"],
             capture_output=True,
             text=True,
         )
@@ -351,7 +361,7 @@ def extract_and_commit_base(
 
         print(f"[INFO] Unpacking official Orca v{version} Windows binary tree ...")
         r2 = subprocess.run(
-            ["7z", "x", "-y", str(inner_7z), f"-o{extract_app_dir}"],
+            [seven_zip, "x", "-y", str(inner_7z), f"-o{extract_app_dir}"],
             capture_output=True,
             text=True,
         )
