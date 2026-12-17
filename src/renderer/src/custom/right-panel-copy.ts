@@ -4,7 +4,23 @@ import { useIntlLocale } from '@/i18n/use-translate'
 const entries = {
   files: ['文件', 'Files'],
   changes: ['改动', 'Changes'],
-  changesCount: ['项未提交改动', 'uncommitted changes']
+  changesCount: ['项未提交改动', 'uncommitted changes'],
+  openInVsCode: ['在 VS Code 中打开', 'Open in VS Code'],
+  revealExplorer: ['在资源管理器中显示', 'Reveal in File Explorer'],
+  copyWslPath: ['复制 WSL 路径', 'Copy WSL Path'],
+  copyWindowsPath: ['复制 Windows 路径', 'Copy Windows Path'],
+  insertTerminal: ['插入到当前终端', 'Insert into Active Terminal'],
+  noTerminal: ['此工作区没有活动终端', 'No active terminal in this workspace'],
+  insertFailed: [
+    '未插入：终端已变化或已断开',
+    'Not inserted: the terminal changed or disconnected'
+  ],
+  noDistro: ['无法确定 WSL 发行版', 'Could not determine the WSL distribution'],
+  copied: ['已复制', 'Copied'],
+  copyFailed: ['复制失败', 'Copy failed'],
+  doubleClickOpen: ['双击文件打开方式', 'Double-click opens files in'],
+  openWithVsCode: ['VS Code', 'VS Code'],
+  openWithOrca: ['Orca 编辑器', 'Orca editor']
 } as const
 export type RightPanelWord = keyof typeof entries
 const chinese = (key: RightPanelWord) => entries[key][0]

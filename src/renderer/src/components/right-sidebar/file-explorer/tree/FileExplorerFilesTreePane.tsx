@@ -17,6 +17,7 @@ import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
+import { useDoubleClickOpen } from '@/custom/right-panel-file-actions'
 
 type FileExplorerFilesTreePaneProps = {
   activeRepo: Repo | null
@@ -77,7 +78,11 @@ export function FileExplorerFilesTreePane({
   const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
     inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleWheelCapture } = handlers
+  const handleDoubleClick = useDoubleClickOpen(
+    handlers.handleDoubleClick,
+    activeRepo?.connectionId ?? null
+  )
   const {
     handleMoveDrop,
     handleDragExpandDir,

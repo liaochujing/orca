@@ -93,24 +93,41 @@ function shouldShowWindowsConsole(
 function buildExecutableArgs(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  targetIsFile = false
 ): string[] {
   const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
-  const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
+  const targetArgs = buildWslRemoteTargetArgs(
+    editorCommand,
+    pathValue,
+    platform,
+    isCursor,
+    targetIsFile
+  )
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
-  return isCursor ? ['--new-window', ...targetArgs] : targetArgs
+  return isCursor && !targetIsFile ? ['--new-window', ...targetArgs] : targetArgs
+}
+
+/** A WSL file as the editors' remote URI; `--remote` alone guesses file or folder from a dot. */
+export function wslRemoteFileUri(distro: string, linuxPath: string): string {
+  const path = linuxPath.split('/').map(encodeURIComponent).join('/')
+  return `vscode-remote://wsl+${encodeURIComponent(distro)}${path}`
 }
 
 function buildWslRemoteTargetArgs(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  isCursor: boolean
+  isCursor: boolean,
+  targetIsFile: boolean
 ): string[] {
   if (platform !== 'win32' || !(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
     return [pathValue]
   }
   const wslPath = parseWslUncPath(pathValue)
+  if (wslPath && targetIsFile) {
+    return ['--file-uri', wslRemoteFileUri(wslPath.distro, wslPath.linuxPath)]
+  }
   // Both editors interpret WSL UNC paths as local Windows folders without --remote.
   return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
 }
@@ -156,13 +173,14 @@ function resolveSimpleEditorCommand(
 function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  targetIsFile = false
 ): ExternalEditorExecutableLaunchSpec {
   const spec: ExternalEditorExecutableLaunchSpec = {
     kind: 'executable',
     hideWindowsConsole: !shouldShowWindowsConsole(editorCommand, platform),
     spawnCmd: editorCommand,
-    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform)
+    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, targetIsFile)
   }
   if (spec.hideWindowsConsole && isJetBrainsConsoleShim(editorCommand, platform)) {
     spec.detachedGui = true
@@ -198,7 +216,12 @@ function buildShellLaunchSpec(
 export function resolveExternalEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    /** The path is a file, so a WSL target opens as a file instead of a folder workspace. */
+    targetIsFile?: boolean
+  } = {}
 ): ExternalEditorLaunchSpec {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
@@ -209,7 +232,8 @@ export function resolveExternalEditorLaunchSpec(
     return buildExecutableLaunchSpec(
       preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
       pathValue,
-      platform
+      platform,
+      options.targetIsFile
     )
   }
 
@@ -220,7 +244,8 @@ export function resolveExternalEditorLaunchSpec(
   return buildExecutableLaunchSpec(
     resolveSimpleEditorCommand(trimmed, platform, fileExists),
     pathValue,
-    platform
+    platform,
+    options.targetIsFile
   )
 }
 

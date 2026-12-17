@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import { DoubleClickOpenMenuItems } from '@/custom/RightPanelFileMenu'
 
 type FileExplorerToolbarProps = {
   repoName: string
@@ -230,6 +231,7 @@ export function FileExplorerToolbar({
               )}
             </DropdownMenuCheckboxItem>
           ) : null}
+          <DoubleClickOpenMenuItems />
           {hostOnly ? null : (
             <>
               <DropdownMenuSeparator />

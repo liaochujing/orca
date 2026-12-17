@@ -51,6 +51,8 @@ import {
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
+import { RightPanelFileMenuItems } from '@/custom/RightPanelFileMenu'
+import { isClientLocalOwner } from '@/custom/right-panel-file-actions'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -258,15 +260,23 @@ export function FileExplorerRowContextMenu({
           ) : null}
         </ContextMenuItem>
       )}
+      <RightPanelFileMenuItems
+        path={node.path}
+        owner={revealOwner}
+        workspaceId={activeWorktreeId}
+      />
+      <ContextMenuSeparator />
       <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={revealOwner} />
-      <ContextMenuItem
-        disabled={revealBlocked}
-        onSelect={() => void revealInFileManager(node.path, revealOwner)}
-      >
-        <ExternalLink />
-        {getRevealInFileManagerLabel(t)}
-        {revealBlocked ? <LocalOnlyMenuHint /> : null}
-      </ContextMenuItem>
+      {isClientLocalOwner(revealOwner) ? null : (
+        <ContextMenuItem
+          disabled={revealBlocked}
+          onSelect={() => void revealInFileManager(node.path, revealOwner)}
+        >
+          <ExternalLink />
+          {getRevealInFileManagerLabel(t)}
+          {revealBlocked ? <LocalOnlyMenuHint /> : null}
+        </ContextMenuItem>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem disabled={writesBlocked} onSelect={() => onStartRename(node)}>
         <Pencil />

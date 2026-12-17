@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
-import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
 import { resolveWindowsPathAccess } from '../../windows/windows-path-access-host'
@@ -96,6 +96,18 @@ export async function resolveOwnedPathTarget(
   return windowsPath
     ? validateLocalPathTarget(windowsPath, win32, store)
     : { ok: false, reason: 'not-absolute' }
+}
+
+/** A validated WSL share path that is a file: editors open it as a file, not a folder workspace. */
+export async function isWslFileTarget(targetPath: string): Promise<boolean> {
+  if (!parseWslUncPath(targetPath)) {
+    return false
+  }
+  try {
+    return (await statWithoutArchiveLock(targetPath)).isFile()
+  } catch {
+    return false
+  }
 }
 
 /** The path of a `file:` URI on this computer; null for other schemes and remote hosts. */
