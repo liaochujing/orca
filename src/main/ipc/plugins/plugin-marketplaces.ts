@@ -1,3 +1,4 @@
+import { isDesktopLite } from '../../custom/desktop-lite'
 import {
   installCatalogReleaseWithApproval,
   readPreviewAccessGrowth
@@ -100,7 +101,8 @@ export function registerPluginMarketplaceHandlers(
   const refreshStaleCatalogs = createStaleMarketplaceRefresh(services.marketplace)
   // Startup defers the official seed; a marketplace view must not wait for that timer.
   const ensureOfficialSeed = async (waitForRefresh: boolean): Promise<void> => {
-    if (getSettings().pluginSystemEnabled !== true) {
+    // Passive theme and language lookups may read the cache without starting Git.
+    if ((isDesktopLite() && !waitForRefresh) || getSettings().pluginSystemEnabled !== true) {
       return
     }
     void services.marketplace.seedOfficialSource().catch(() => undefined)

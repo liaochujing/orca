@@ -1,5 +1,6 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { Ellipsis, FolderCog, Globe } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -38,6 +39,7 @@ export function PluginSettingsMenu({
   railPage?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const zh = useIntlLocale().startsWith('zh')
   const label = t('auto.components.settings.PluginSettingsMenu.label', 'Plugin settings')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -69,8 +71,8 @@ export function PluginSettingsMenu({
           )}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
-          checked={autoUpdateEnabled}
-          disabled={!featureEnabled}
+          checked={!desktopLite && autoUpdateEnabled}
+          disabled={!featureEnabled || desktopLite}
           onCheckedChange={onToggleAutoUpdate}
           onSelect={(event) => event.preventDefault()}
           className="items-start"
@@ -83,10 +85,14 @@ export function PluginSettingsMenu({
               )}
             </span>
             <span className="block text-muted-foreground">
-              {t(
-                'auto.components.settings.PluginSettingsMenu.autoUpdateHint',
-                'Asks again only for new access'
-              )}
+              {desktopLite
+                ? zh
+                  ? '桌面轻量模式已暂停自动更新'
+                  : 'Automatic updates are paused in desktop lite mode'
+                : t(
+                    'auto.components.settings.PluginSettingsMenu.autoUpdateHint',
+                    'Asks again only for new access'
+                  )}
             </span>
           </span>
         </DropdownMenuCheckboxItem>

@@ -1,3 +1,4 @@
+import { isDesktopLite } from '../../custom/desktop-lite'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
@@ -125,11 +126,16 @@ export async function initializeMainProcessPlugins(
       getPluginBlock
     })
     core.ensurePluginMarketplaceServices = ensureMarketplaceServices
-    const requestOfficialMarketplaceSeed = createOfficialMarketplaceSeedRequester({
+    const seedMarketplace = createOfficialMarketplaceSeedRequester({
       core,
       store,
       ensureMarketplaceServices
     })
+    const requestOfficialMarketplaceSeed = (): void => {
+      if (!isDesktopLite()) {
+        seedMarketplace()
+      }
+    }
     const bundledPluginRoot = bundledPluginRootForApp(app)
     const appearance = createDesktopPluginAppearance(
       store,
@@ -193,6 +199,7 @@ export async function initializeMainProcessPlugins(
       pluginService,
       delayMs: PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS,
       isAutoUpdateWanted: () =>
+        !isDesktopLite() &&
         isPluginSystemEffectivelyEnabled(store.getSettings()) &&
         isPluginAutoUpdateOn(store.getSettings()),
       syncPluginAutoUpdate: (enabled) => {
@@ -288,7 +295,7 @@ export async function initializeMainProcessPlugins(
     requestBundledPluginBootstrap()
     if (activatedAtRuntime) {
       requestOfficialMarketplaceSeed()
-    } else if (effectivelyEnabled) {
+    } else if (effectivelyEnabled && !isDesktopLite()) {
       setTimeout(() => {
         if (net.isOnline()) {
           requestOfficialMarketplaceSeed()
