@@ -115,13 +115,17 @@ export function WorktreeCardRuntimeHostMark({
   disconnected: boolean
   hostLabel: string | null
   className?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const host = hostId ? parseExecutionHostId(hostId) : null
   const state = useRuntimeHostMarkState(
     host?.kind === 'runtime' ? host.environmentId : null,
     disconnected
   )
+  // Custom: a connected server says nothing new on every card; keep only states that need action.
+  if (state === 'connected') {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

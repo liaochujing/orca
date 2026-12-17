@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
+import * as quiet from '@/custom/quiet-group-header'
 
 import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -141,7 +142,8 @@ export function renderWorktreeSectionHeaderRow(
   const sectionPaddingLeft = isPinnedHeader
     ? PINNED_SECTION_HEADER_PADDING_LEFT
     : WORKTREE_SECTION_HEADER_PADDING_LEFT
-  const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
+  const isQuiet = isProjectGroupHeader && !row.repo
+  const headerTitleTone = quiet.titleClass(isPinnedHeader, isQuiet)
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
@@ -158,6 +160,7 @@ export function renderWorktreeSectionHeaderRow(
   const projectGroupPathStatus = folderBackedProjectGroupPathStatus(ctx, folderBackedProjectGroup)
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+  const HeaderIcon = isQuiet ? quiet.chevron(isHeaderCollapsed) : headerVisual.icon
   const canToggle = args.collapsibleHeaderKeys.has(collapseKey) || isHeaderCollapsed
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
@@ -340,15 +343,15 @@ export function renderWorktreeSectionHeaderRow(
                       iconClassName="size-3.5"
                     />
                   ) : (
-                    <headerVisual.icon className="size-3" />
+                    <HeaderIcon className="size-3" />
                   )}
                 </div>
               )}
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
-                    {label}
+                  <div className={cn('min-w-0 truncate leading-4', headerTitleTone)}>
+                    {quiet.withCount(label, isQuiet, row.count)}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
@@ -367,7 +370,7 @@ export function renderWorktreeSectionHeaderRow(
 
             {isPinnedHeader ? null : (
               <ProjectHeaderActions>
-                {collapseAffordance}
+                {isQuiet ? null : collapseAffordance}
 
                 {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
                   <ProjectGroupHeaderMenu
