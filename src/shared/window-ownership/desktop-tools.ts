@@ -52,7 +52,7 @@ export type DeskLayoutInfo = {
   state: DeskLayout
   project: string
   focus: string | null
-  labels: string[]
+  panes: { id: string; title: string; color?: string }[]
   undo?: DeskShape
 }
 export type DeskQuery =

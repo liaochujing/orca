@@ -1,3 +1,4 @@
+import { resolveSplitPaneAccentsByGroupId } from '@/components/tab-group/panel/split-pane-accent-colors'
 import { deskProject, visibleLayout } from './desk-workspace'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -11,7 +12,7 @@ import {
 } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { waitForEmptyGroupCreated } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import type { DeskLayout, DeskQuery } from '../../../shared/window-ownership/desktop-tools'
-import { assignSlots, validShape, groupIds, rebind } from './layout-model'
+import { assignSlots, validShape, groupIds, rebind, samePaneContents } from './layout-model'
 import {
   shownLayout,
   arrange,
@@ -209,15 +210,19 @@ export async function layoutQuery(q: Extract<DeskQuery, { kind: 'layout' | 'rest
       return false
     }
     const groups = state.groupsByWorktree[id] ?? []
+    const palette = resolveSplitPaneAccentsByGroupId(active.shape.tree)
     return {
       state: active,
       project: deskProject(id),
       focus: state.activeGroupIdByWorktree[id] ?? groups[0]?.id ?? null,
       undo: lastShape(id),
-      labels: groupIds(active.shape.tree).map((key) => {
-        const selected = groups.find((g) => g.id === key)?.activeTabId
+      panes: groups.map(({ id: key, activeTabId: selected }) => {
         const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === selected)
-        return tab?.customLabel || tab?.generatedLabel || tab?.label || ''
+        return {
+          id: key,
+          color: palette.get(key)?.id,
+          title: tab?.customLabel || tab?.generatedLabel || tab?.label || ''
+        }
       })
     }
   }
@@ -233,7 +238,12 @@ export async function layoutQuery(q: Extract<DeskQuery, { kind: 'layout' | 'rest
   }
   applying.add(id)
   try {
-    await reconcileGroups(id, q)
+    // Swaps and their undo must not fill an empty pane or move a tab through the server.
+    if (!q.template && samePaneContents(active.shape, q.shape)) {
+      arrange(id, q.shape.tree)
+    } else {
+      await reconcileGroups(id, q)
+    }
     if (q.win && !(await window.api.ownership?.deskBounds?.(q.win))) {
       return false
     }

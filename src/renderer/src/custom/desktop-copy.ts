@@ -168,7 +168,11 @@ const entries = {
   applied: ['已应用布局', 'Layout applied'],
   layoutFailed: ['布局操作失败，请重试', 'Layout failed. Try again.'],
   paneChanged: ['分屏已变更', 'Pane changed'],
-  swap: ['当前分屏交换到', 'Swap active pane with'],
+  swap: ['交换分屏', 'Swap panes'],
+  dragPanes: ['拖到另一格交换，也可依次点击两格', 'Drag onto another pane or click two panes'],
+  dropPanes: ['松开交换', 'Release to swap'],
+  pickPane: ['再选一格交换，点原格取消', 'Pick a second pane or click the first to cancel'],
+  tabCount: ['个标签', 'tabs'],
   templateHelp: [
     '只保存所选窗口的分屏结构和比例，其他项目也能用。',
     'Reuse this window’s split structure and proportions across projects.'

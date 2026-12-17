@@ -111,3 +111,32 @@ export function assignSlots(target: DeskShape, current: DeskShape) {
   const rest = [...remaining]
   return result.map((id) => id ?? rest.shift() ?? null)
 }
+
+export function swapPanes(shape: DeskShape, first: string, second: string): DeskShape | null {
+  const ids = groupIds(shape.tree)
+  const a = ids.indexOf(first)
+  const b = ids.indexOf(second)
+  if (a === -1 || b === -1 || a === b) {
+    return null
+  }
+  const order = ids.map((_, i) => (i === a ? b : i === b ? a : i))
+  return {
+    tree: rebind(
+      shape.tree,
+      order.map((i) => ids[i]!)
+    ),
+    tabs: order.map((i) => shape.tabs[i]!)
+  }
+}
+
+export function samePaneContents(before: DeskShape, after: DeskShape) {
+  const original = new Map(groupIds(before.tree).map((key, i) => [key, before.tabs[i]]))
+  return (
+    before.tabs.length === after.tabs.length &&
+    groupIds(after.tree).every((key, i) => {
+      const tabs = original.get(key)
+      const next = after.tabs[i]
+      return !!tabs && tabs.length === next?.length && tabs.every((id, j) => id === next[j])
+    })
+  )
+}

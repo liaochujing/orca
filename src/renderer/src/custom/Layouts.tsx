@@ -2,20 +2,12 @@ import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { panelLock } from '@/custom/desk-actions'
 import { useState } from 'react'
 import { LayoutTargets } from './LayoutTargets'
-import {
-  Columns2,
-  Rows2,
-  Grid2x2,
-  PanelRight,
-  Square,
-  Trash2,
-  Undo2,
-  ArrowLeftRight
-} from 'lucide-react'
+import { Columns2, Rows2, Grid2x2, PanelRight, Square, Trash2, Undo2 } from 'lucide-react'
+import { PanePreview } from './PanePreview'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requestDeskPanel } from './DeskPanel'
-import { groupIds, rebind, shapeFor } from './layout-model'
+import { swapPanes, shapeFor } from './layout-model'
 import {
   presets,
   savePreset,
@@ -53,7 +45,7 @@ function LayoutEditor({
   const [status, setStatus] = useState('')
   const [remove, setRemove] = useState('')
   const [book, setBook] = useState(presets)
-  const { state, focus, labels, undo } = target.info
+  const { state, undo } = target.info
   const scope =
     filter === 'single'
       ? windowScope(target)
@@ -92,21 +84,12 @@ function LayoutEditor({
       setBusy(false)
     }
   }
-  function swap(other: string) {
-    const active = state.shape
-    if (!focus || !groupIds(active.tree).includes(focus)) {
+  function swap(first: string, second: string) {
+    const next = swapPanes(state.shape, first, second)
+    if (!next) {
       throw new Error(word('paneChanged'))
     }
-    const before = groupIds(active.tree)
-    const after = before.map((key) => (key === focus ? other : key === other ? focus : key))
-    return applyAt(
-      target,
-      {
-        tree: rebind(active.tree, after),
-        tabs: after.map((key) => active.tabs[before.indexOf(key)]!)
-      },
-      true
-    )
+    return applyAt(target, next, false)
   }
   return (
     <div className="min-w-0 space-y-3 border-t pt-3">
@@ -123,25 +106,8 @@ function LayoutEditor({
           </Button>
         ))}
       </div>
-      {focus && labels.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="text-xs text-muted-foreground">{word('swap')}</span>
-          {groupIds(state.shape.tree).map((id, i) =>
-            id === focus ? null : (
-              <Button
-                key={id}
-                size="sm"
-                variant="secondary"
-                onClick={() => void run(() => swap(id))}
-              >
-                <ArrowLeftRight />
-                <span className="max-w-36 truncate">
-                  {i + 1} · {labels[i] || word('empty')}
-                </span>
-              </Button>
-            )
-          )}
-        </div>
+      {state.shape.tree.type === 'split' && (
+        <PanePreview info={target.info} swap={(from, to) => void run(() => swap(from, to))} />
       )}
       <div className="flex flex-wrap gap-2 border-t pt-3">
         {(
