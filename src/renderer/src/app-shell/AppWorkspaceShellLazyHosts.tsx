@@ -36,6 +36,7 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+import { RightPanelDocked } from '@/custom/RightPanelDock'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -264,7 +265,8 @@ export function RightSidebarLazyHost({
 
   if (status !== 'ready' || isFallbackResizing) {
     return layout.rightSidebarOpen ? (
-      <RightSidebarLoadingFallback
+      <RightPanelDocked
+        as={RightSidebarLoadingFallback}
         layout={layout}
         onResizingChange={setIsFallbackResizing}
         onRetry={status === 'failed' ? () => setStatus('loading') : undefined}
@@ -273,11 +275,13 @@ export function RightSidebarLazyHost({
   }
 
   return (
-    <Suspense
+    <RightPanelDocked
+      as={Suspense}
+      open={layout.rightSidebarOpen}
       fallback={layout.rightSidebarOpen ? <RightSidebarLoadingFallback layout={layout} /> : null}
     >
       {children}
-    </Suspense>
+    </RightPanelDocked>
   )
 }
 

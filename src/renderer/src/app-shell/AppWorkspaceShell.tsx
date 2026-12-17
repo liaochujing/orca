@@ -1,6 +1,7 @@
 import { useDeskShortcuts } from '@/custom/desk-shortcuts'
 import { DeskPanel } from '@/custom/DeskPanel'
 import { ScreenPresencePublisher } from '@/custom/screen-presence'
+import { useRightPanelFloating } from '@/custom/RightPanelDock'
 import { memo, Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
@@ -163,7 +164,10 @@ export function AppWorkspaceShell(props: {
   // never cross the card edge; the rounded card starts cleanly below the header row.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
-  const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
+  // A floating right panel covers the card instead of meeting it, so the card keeps its own edge.
+  const rightPanelFloating = useRightPanelFloating()
+  const connectedToRightSidebar =
+    layout.showRightSidebarControls && layout.rightSidebarOpen && !rightPanelFloating
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
   const [hasOpenedRightSidebar, setHasOpenedRightSidebar] = useState(layout.rightSidebarOpen)
   if (layout.rightSidebarOpen && !hasOpenedRightSidebar) {

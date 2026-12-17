@@ -26,7 +26,13 @@ const entries = {
   allSuffix: ['项 →', '→'],
   copyPath: ['复制路径', 'Copy Path'],
   dotfilesHidden: ['已隐藏点号文件', 'Dotfiles hidden'],
-  show: ['显示', 'Show']
+  show: ['显示', 'Show'],
+  panelMode: ['右栏显示方式', 'Right panel'],
+  docked: ['常驻', 'Docked'],
+  floating: ['浮窗', 'Floating'],
+  hidden: ['隐藏', 'Hidden'],
+  modeHint: ['右键可选择常驻、浮窗或隐藏', 'Right-click for docked, floating or hidden'],
+  pinDocked: ['固定为常驻', 'Dock the panel']
 } as const
 export type RightPanelWord = keyof typeof entries
 const chinese = (key: RightPanelWord) => entries[key][0]

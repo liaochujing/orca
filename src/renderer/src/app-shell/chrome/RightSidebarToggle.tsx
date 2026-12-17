@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent } from '@/components/ui/tooltip'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store'
@@ -11,6 +11,7 @@ import { selectRightSidebarOwnerWorktreeId } from '../../lib/workspace/creation/
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
 import { useBotNeedsYouCount, useBotNow } from '../../components/bots/use-bot-now'
 import { appStoreActions } from '@/store/actions'
+import { RightPanelModeHint, RightPanelModeTrigger } from '@/custom/RightPanelDock'
 
 export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
@@ -30,7 +31,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
       : null
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
+      <RightPanelModeTrigger>
         <button
           className="sidebar-toggle relative mr-2"
           onClick={toggleRightSidebar}
@@ -49,12 +50,13 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
             </span>
           ) : null}
         </button>
-      </TooltipTrigger>
+      </RightPanelModeTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
         {needsYouLabel ??
           t('auto.App.c184e056de', 'Toggle right sidebar ({{value0}})', {
             value0: rightSidebarShortcutLabel
           })}
+        <RightPanelModeHint />
       </TooltipContent>
     </Tooltip>
   )
