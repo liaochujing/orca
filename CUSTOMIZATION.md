@@ -113,10 +113,12 @@
 #### UX-6 · Windows 与 WSL 路径
 
 - 左键点终端或聊天中的文件链接，选「复制 Windows 路径」「复制 WSL 路径」。项目目录下的文件还可选「复制项目相对路径」。原有直接打开方式保留。
+- 在 Windows 的 Codex CLI 全屏终端中，左键点旧回复里带下划线的文件名或链接标题。即使已经发了下一个问题或收到新回复，仍可调出原来的菜单。看 MP4 等视频时，选「用默认应用打开」。远程文件可选「下载并用默认应用打开」。
+- 每个窗格在内存中保留本次连接期间收到的已完成回复里的最近 128 个链接标题。不同文件使用相同标题时，Orca 不猜测目标，点击可能交给 Codex。切换主机、会话或会话目录会清空记录。重启客户端后不补读历史对话。遇到「No preview available for this file」时，可让 Codex 重新给出带有不同标题的链接，或打开更新目录中的 `Orca-Guide.html` 查看内嵌演示。
 - 本机 WSL 终端用 `Ctrl+右键` 选「粘贴为 WSL 路径…」，支持剪贴板文件列表、带双引号的盘符路径、每行一条路径和同发行版 UNC。可直接将资源管理器中的文件或文件夹拖到终端。预览中选择「插入路径」，单个目录也可选「插入 cd 命令」，再手动回车。需要传副本时可选「仍按原方式上传」。正常文本粘贴保持原样。
 - 在 Windows 或本机 WSL 终端用 `Ctrl+右键` 选「在资源管理器中打开当前目录」。使用终端报告的目录，无法取得实时目录时使用缓存或工作区目录。
 - 盘符按默认挂载点转换，例如 `D:\Work Space\demo` 对应 `/mnt/d/Work Space/demo`。Linux 文件通过相应发行版的 `\\wsl.localhost` 路径访问。普通远程主机沿用 Orca 原操作。手动配对的回环 WSL 沿用 UX-2 的默认发行版解析，自定义挂载点或多发行版使用前请核对预览。
-- 实现位于 `src/main/ipc/shell/shell-wsl-desktop.ts`、`src/preload/api/terminal/`、`src/renderer/src/custom/{wsl-paths,wsl-desktop,terminal-paths}.ts`、`PathPreview.tsx` 和终端文件链接、拖放入口。
+- 实现位于 `src/main/ipc/shell/shell-wsl-desktop.ts`、`src/preload/api/terminal/`、`src/renderer/src/custom/{wsl-paths,wsl-desktop,terminal-paths}.ts`、`PathPreview.tsx` 和终端文件链接、拖放入口。Codex 链接识别和按窗格订阅位于 `src/renderer/src/components/terminal-pane/links/{files/terminal-reply-file-links,terminal-pane-pane-links}.ts`。
 
 **本机与远程工作区识别**（Windows，UX-2 / UX-6）
 
