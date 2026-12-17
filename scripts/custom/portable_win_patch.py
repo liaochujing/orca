@@ -85,7 +85,7 @@ def build_full_guide_text(version: str) -> str:
 1. 适用范围：内含官方签名的 Orca {version} 完整 Windows 运行时二进制与当前全部桌面定制，支持从任意已安装旧版本直接跨版本升级，也支持同版本定制修订直接覆盖更新。保留本机账号、布局方案、配对信息和本地设置。
 2. 解压准备：将整个 ZIP 复制到本机，解压到一个新目录（如 D:\\Orca\\Updates\\{version}-Custom）。若 Windows 标记了下载文件，请核对 SHA-256 后在 ZIP 属性中解除锁定再解压。保留内层 payload.zip 原样，不要解压内层压缩包。
 3. 一键安装：保存正在编辑的内容，双击 apply-patch.bat。脚本会先在临时目录完整校验全部应用文件（不打断运行中的 Orca），校验通过后仅请求主窗口优雅退出以保留副屏与分屏布局，自动建立更新前完整快照并完成更新与重启。
-4. 跨版本服务端提醒：若本机从旧版本跨版本升级到 {version}，而连接的 WSL 内 orca-server 仍停留在旧版本，请同步升级 WSL 侧 orca-server 至 v{version} 并确认 orca-ide status 就绪，以免桌面端与服务端协议版本不一致。
+4. 跨版本服务端提醒：若本机从旧版本跨版本升级到 {version}，而连接的 WSL 内 orca-server 仍停留在旧版本，请先在公司 WSL 部署同版本定制服务端（scripts/custom/deploy-server.sh install）并用 deploy-server.sh status 确认就绪，以免桌面端与服务端协议版本不一致。
 5. 一键跨版本回滚：双击同一份解压目录中的 rollback-patch.bat。脚本会校验本机备份完整性，优雅关闭 Orca 并完整恢复更新前版本的全部程序文件（含旧版 Orca.exe、DLL 与资源），随后重新启动。回滚前请保留安装目录同级（或目录内）以 _before-app- 开头的备份文件夹。
 6. 命令行参数：
    - 仅校验更新包与当前客户端状态（不关闭 Orca、不改文件）：

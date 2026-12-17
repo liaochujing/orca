@@ -11,6 +11,7 @@
 #   check [options]            Sync then run typechecks (--tc node|web|cli|all) and/or --changed
 #   test <vitest args...>      Sync then run ORCA_BACKGROUND_LAUNCH=1 pnpm test (--maxWorkers=4)
 #   package [build options]    Sync, build full Windows ZIP on remote NVMe, verify & pull back
+#   server-package [options]   Sync, build & smoke the custom WSL server tarball, verify & pull back
 #   clean [options]            Prune stale build temp dirs & old official base caches
 #   exec <command...>          Sync then run arbitrary command in remote repo with full PATH
 #   status                     Read-only summary of remote CPU/RAM/disk, toolchain, HEAD, & cache
@@ -42,7 +43,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,21p' "$0"
+      sed -n '2,22p' "$0"
       exit 0
       ;;
     *)
@@ -863,6 +864,86 @@ PY
   fi
 }
 
+cmd_server_package() {
+  local base_dir=""
+  local out_dir="$HOME/.cache/orca-custom-server/packages"
+  local smoke_flag=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --base-dir) base_dir="$2"; shift 2 ;;
+      --out-dir) out_dir="$2"; shift 2 ;;
+      --no-smoke) smoke_flag=(--no-smoke); shift ;;
+      *)
+        echo "[ERROR] Unsupported server-package option: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+  if [[ -z "$base_dir" || ! -f "$base_dir/orca-server-linux-x64.tar.gz.sha256" ]]; then
+    echo "[ERROR] server-package needs --base-dir holding the verified official tarball; run build-server-patch.sh." >&2
+    exit 1
+  fi
+
+  cmd_sync
+
+  local pkg_ver
+  pkg_ver="$(read_local_pkg_version)"
+  # Seed the verified official tarball over the LAN; the remote build checks it again.
+  run_remote_script 'mkdir -p "$HOME/.cache/orca-custom-server-base/$1"' "$pkg_ver"
+  rsync -a -e "ssh ${SSH_OPTS[*]}" "$base_dir/orca-server-linux-x64.tar.gz" "$base_dir/orca-server-linux-x64.tar.gz.sha256" \
+    "${REMOTE_HOST}:.cache/orca-custom-server-base/${pkg_ver}/"
+
+  local run_id="srv-$$-$(date +%s)"
+  local remote_out_rel=".tmp/remote-server-out/${run_id}"
+  REMOTE_CLEANUP_RELS+=("$remote_out_rel")
+
+  echo "[INFO] Building and smoking the custom server package on ${REMOTE_HOST} ..."
+  run_remote_script "
+    cd \"\$REMOTE_REPO\"
+    if [[ -d .tmp/remote-server-out ]]; then
+      find .tmp/remote-server-out -mindepth 1 -maxdepth 1 -type d -name 'srv-*' -mmin +60 -exec rm -rf -- {} + 2>/dev/null || true
+    fi
+    rm -rf $(printf '%q' "$remote_out_rel")
+    mkdir -p $(printf '%q' "$remote_out_rel")
+    ./scripts/custom/build-server-patch.sh --local --out-dir $(printf '%q' "$remote_out_rel") ${smoke_flag[*]:-}
+  "
+
+  local name
+  name="$(run_remote_script '
+    cd "$REMOTE_REPO/'"$remote_out_rel"'"
+    ls -1 orca-server-linux-x64-*-custom-*.tar.gz | head -n 1
+  ')"
+  if [[ -z "$name" ]]; then
+    echo "[ERROR] Remote build did not emit an orca-server-linux-x64-*-custom-*.tar.gz package." >&2
+    exit 1
+  fi
+
+  mkdir -p "$out_dir"
+  local part_pkg="${out_dir}/.${name}.part-$$"
+  local part_sha="${out_dir}/.${name}.sha256.part-$$"
+  LOCAL_CLEANUP_PATHS+=("$part_pkg" "$part_sha")
+  echo "[INFO] Pulling ${name} from ${REMOTE_HOST} -> ${out_dir} ..."
+  rsync -a -e "ssh ${SSH_OPTS[*]}" "${REMOTE_HOST}:${REMOTE_SCP_PATH}/${remote_out_rel}/${name}.sha256" "$part_sha"
+  rsync -a -e "ssh ${SSH_OPTS[*]}" "${REMOTE_HOST}:${REMOTE_SCP_PATH}/${remote_out_rel}/${name}" "$part_pkg"
+  local expected_hash
+  expected_hash="$(awk '{print $1; exit}' "$part_sha")"
+  if [[ -z "$expected_hash" ]] || ! printf '%s  %s\n' "$expected_hash" "$part_pkg" | sha256sum -c - >/dev/null; then
+    echo "[ERROR] Local SHA-256 verification failed for pulled ${name}!" >&2
+    exit 1
+  fi
+  mv -f "$part_pkg" "${out_dir}/${name}"
+  mv -f "$part_sha" "${out_dir}/${name}.sha256"
+  (cd "$out_dir" && sha256sum -c "${name}.sha256")
+
+  # Keep the three newest packages; installed trees live under ~/.local/share/orca-server.
+  local old
+  while IFS= read -r old; do
+    rm -f -- "$old" "$old.sha256"
+  done < <(ls -1t "$out_dir"/orca-server-linux-x64-*-custom-*.tar.gz 2>/dev/null | tail -n +4)
+  echo "[READY] Verified custom server package pulled to: ${out_dir}/${name}"
+  echo "        Install it with: ./scripts/custom/deploy-server.sh install"
+}
+
 cmd_clean() {
   local keep_base_versions=""
   local clean_local_cache=0
@@ -1002,12 +1083,13 @@ case "$SUBCOMMAND" in
   check) cmd_check "$@" ;;
   test) cmd_test "$@" ;;
   package) cmd_package "$@" ;;
+  server-package) cmd_server_package "$@" ;;
   clean) cmd_clean "$@" ;;
   exec) cmd_exec "$@" ;;
   status) cmd_status "$@" ;;
   *)
     echo "[ERROR] Unknown subcommand: $SUBCOMMAND" >&2
-    sed -n '2,21p' "$0" >&2
+    sed -n '2,22p' "$0" >&2
     exit 1
     ;;
 esac

@@ -563,7 +563,7 @@ function Update-Orca([string]$root) {
             return
         }
         if ($oldVer -ne $version) {
-            Write-Host "[跨版本就绪] 支持直接从本机 v$oldVer 升级至完整定制包 v$version（提醒：升级后请确认 WSL 侧 orca-server 也已同步至 v$version）。" -ForegroundColor Cyan
+            Write-Host "[跨版本就绪] 支持直接从本机 v$oldVer 升级至完整定制包 v$version（提醒：请确认 WSL 侧定制服务端也已部署 v$version，见 scripts/custom/deploy-server.sh）。" -ForegroundColor Cyan
         }
         Write-Host '更新包完整性与安装目录校验通过。未关闭 Orca 或更改任何文件。' -ForegroundColor Green
         return
@@ -659,7 +659,7 @@ function Update-Orca([string]$root) {
             if ($oldVer -ne $version) {
                 Write-Host ''
                 Write-Host "[重要提醒] Windows 客户端已从 v$oldVer 跨版本升级至 v$version！" -ForegroundColor Yellow
-                Write-Host "           若连接的 WSL 内 orca-server 仍为 v$oldVer，请在 WSL 中同步升级 orca-server 至 v$version。" -ForegroundColor Yellow
+                Write-Host "           若连接的 WSL 内 orca-server 仍为 v$oldVer，请在 WSL 中用 scripts/custom/deploy-server.sh install 部署 v$version 定制服务端。" -ForegroundColor Yellow
             }
         }
     } finally {
