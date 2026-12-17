@@ -45,8 +45,8 @@
      - `.agents/rules/custom-orca.md`（`trigger: always_on`）：**Antigravity (`agy`)** 自动常驻加载（薄入口，指向本文件）
      - `AGENTS.override.md`：**Codex CLI** 自动优先加载（薄入口，指向本文件并同时要求遵守上游 `AGENTS.md`）
      - `scripts/custom/`：同步与编译部署脚本
-4. **默认走轻量“方案 B”构建部署**：
-   - Windows 侧正常安装官方签名版 Orca（复用官方 `Orca.exe`、原生 C++/Rust 模块和自动更新基础），本仓库仅编译 JS 层（`build:cli` + `build:electron-vite`），再重打包替换 `app.asar` 与 `app.asar.unpacked/out/**`，全程带不可变备份与一键回滚。
+4. **默认走轻量“方案 B”完整包构建部署**：
+   - 每个上游版本首次自动从 GitHub Release 拉取并校验官方签名 Windows 二进制缓存至本机 `~/.cache/orca-custom-win-base/<ver>/`（复用官方 `Orca.exe`、DLL 与原生 C++/Rust 模块），后续本地定制仅编译 JS 层（`build:cli` + `build:electron-vite`）并叠加重打包 `app.asar` 与 `app.asar.unpacked/out/**`，输出跨版本自包含完整更新包（支持任意旧版直升、全量 SHA-256 校验、同级目录快照备份与一键跨版本回滚）。
 
 ---
 
@@ -211,21 +211,22 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
 
 公共桌面入口位于 `src/renderer/src/custom/{DeskPanel.tsx,desk-shortcuts.ts,desk-actions.ts,desktop-copy.ts}`。定制操作提供中英文文案，中文界面显示中文，其他语言回退到英文。方案 B 的安装与回滚见第六节。
 
-### 侧栏适配使用说明（B 类 UX-15 至 UX-23）
+### 侧栏适配使用说明（B 类 UX-15 至 UX-24）
 
 左栏按「一行一个工作区、先看谁在等你」整理，右栏改为终端的配套工具。全部是 Windows 客户端渲染层和主进程改动，不改 WSL 服务、共享状态和手机端。新开关都存在本机 localStorage，同一客户端的多个窗口自动同步，两台电脑各自保留。
 
-| 编号  | 提交主题                                                                                           | 作用                                                 |
-| ----- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| UX-15 | `feat(sidebar): quiet folder-group headers and hide the connected server mark`                     | 项目组头改为灰色小标签，卡片不再重复显示服务器图标   |
-| UX-16 | `feat(sidebar): show compact agent marks on the workspace title row`                               | Agent 标记移到标题行，大多数工作区只占一行           |
-| UX-17 | `feat(sidebar): merge single-workspace projects into one row`                                      | 只有一个工作区的项目合并成一行                       |
-| UX-18 | `feat(sidebar): badge workspaces with the screen that shows them`                                  | 卡片显示「屏 N」，点击切到那个窗口                   |
-| UX-19 | `feat(sidebar): show a mini rail of workspaces when the list is collapsed`                         | 左栏折叠后显示 44px 迷你栏                           |
-| UX-20 | `feat(right-sidebar): keep only titled Files and Changes tabs in the top activity strip`           | 右栏顶部只留「文件」「改动」两个带文字的标签         |
-| UX-21 | `feat(right-sidebar): add VS Code, Explorer, path and terminal actions to explorer rows`           | 文件树右键补齐 Windows/WSL 操作，双击用 VS Code 打开 |
-| UX-22 | `feat(right-sidebar): list uncommitted files above the explorer tree and hide dotfiles by default` | 文件页顶部「本次改动」，点号文件默认隐藏             |
-| UX-23 | `feat(right-sidebar): choose a docked, floating or hidden right panel from its toggle`             | 右栏可选常驻、浮窗、隐藏                             |
+| 编号  | 提交主题                                                                                           | 作用                                                              |
+| ----- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| UX-15 | `feat(sidebar): quiet folder-group headers and hide the connected server mark`                     | 项目组头改为灰色小标签，卡片不再重复显示服务器图标                |
+| UX-16 | `feat(sidebar): show compact agent marks on the workspace title row`                               | Agent 标记移到标题行，大多数工作区只占一行                        |
+| UX-17 | `feat(sidebar): merge single-workspace projects into one row`                                      | 只有一个工作区的项目合并成一行                                    |
+| UX-18 | `feat(sidebar): badge workspaces with the screen that shows them`                                  | 卡片显示「屏 N」，点击切到那个窗口                                |
+| UX-19 | `feat(sidebar): show a mini rail of workspaces when the list is collapsed`                         | 左栏折叠后显示 44px 迷你栏                                        |
+| UX-20 | `feat(right-sidebar): keep only titled Files and Changes tabs in the top activity strip`           | 右栏顶部只留「文件」「改动」两个带文字的标签                      |
+| UX-21 | `feat(right-sidebar): add VS Code, Explorer, path and terminal actions to explorer rows`           | 文件树右键补齐 Windows/WSL 操作，双击用 VS Code 打开              |
+| UX-22 | `feat(right-sidebar): list uncommitted files above the explorer tree and hide dotfiles by default` | 文件页顶部「本次改动」，点号文件默认隐藏                          |
+| UX-23 | `feat(right-sidebar): choose a docked, floating or hidden right panel from its toggle`             | 右栏可选常驻、浮窗、隐藏                                          |
+| UX-24 | `fix(titlebar): reserve top chrome row when right sidebar hides on Windows`                        | Windows 右栏隐藏或浮窗时预留 36px 顶部壳栏，避免 `— □ ×` 遮挡终端 |
 
 #### UX-15 至 UX-19 · 左栏
 
@@ -236,7 +237,7 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
 - **迷你栏**：折叠左栏后出现 44px 迷你栏，按侧栏顺序列出工作区，分组之间有细线。右上角圆点表示状态：橙色待处理、红色失败、蓝色运行中、绿色已完成。左下角的数字表示该工作区正在另一块屏上显示。单击切换工作区，双击切到显示它的窗口，顶部按钮展开左栏。不需要时关闭「卡片显示 → 侧栏 → 折叠时显示迷你栏」。
 - 实现位于 `src/renderer/src/custom/{quiet-group-header,merged-project-rows,MiniRail,SidebarPrefRows,screen-presence,sidebar-card-parts}.tsx`、`card-template-patch.ts`、`sidebar-{prefs,copy}.ts`。上游接入点：`SectionHeader.tsx`、`virtual-row-dispatch.tsx`、`item-row.tsx`、`VirtualizedWorktreeViewport.tsx`、`default-workspace-card.ts`、`card-element-registry.ts`、`worktree-card-runtime-host-mark.tsx`、`worktree-card-display-menu.tsx`、`AppShellLeftColumn.tsx`、`AppWorkspaceShell.tsx`。模板补丁找不到预期结构时保留上游原模板，不报错。
 
-#### UX-20 至 UX-23 · 右栏
+#### UX-20 至 UX-24 · 右栏与窗口控制防遮挡
 
 - **两个标签**：活动条在顶部时只显示「文件」和「改动 N」，顺序固定，不能拖动。Checks、端口、Agents、插件面板在右侧 `⋯` 菜单里，原快捷键仍能直接打开。没有 git 的文件夹工作区只有「文件」。bot 页面不变。
 - **文件树右键**：本机 Windows 或本机 WSL（包括 UX-2 认可的手动回环配对）才显示「在 VS Code 中打开」直开、「在资源管理器中显示」「复制 WSL 路径」「复制 Windows 路径」。归属按文件所在的实际主机判断：WSL 服务管理的 SSH 主机、家里经 Tailscale 连接的工作区按远程处理，只保留 Orca 原有的远程操作，不会打开本机同名文件。VS Code 打开 WSL 目录用 `--remote wsl+发行版`，单个文件用 `--file-uri`。手动回环配对下，只有本栏的「在 VS Code 中打开」、双击和「本次改动」的 VS Code 按钮可用，Orca 原有的「Open in」菜单保持禁用。
@@ -245,8 +246,9 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
 - **本次改动**：文件页顶部「本次改动 · N」列出未提交文件，已跟踪的改动排在前面。点击打开 diff，悬停显示「VS Code」「复制路径」。最多 8 行，超出时点「全部 N 项」跳到「改动」。未跟踪文件超过 20 个时（如构建产物、未忽略的生成目录）不逐个列出，合成一行显示数量和最多的目录；「改动」标签上的数字只算已跟踪改动。未跟踪文件很多的仓库，git status 本身就慢，可在该仓库的 `.gitignore` 或 `.git/info/exclude` 里忽略这些目录。数据与文件树着色同源，不新增轮询。
 - **点号文件**：每个工作区默认隐藏，按 `Ctrl+Shift+.` 或树底部的「显示」切换。「在文件树中显示」点号文件时会立即显示点号文件并定位；编辑器打开点号文件时不会自动显示。显示状态按工作区记在本机，工作区改名或迁移后恢复隐藏。上游共享状态里的点号开关不再读写。
 - **右栏显示方式**：右键右栏切换按钮，选「常驻」「浮窗」或「隐藏」。左键和快捷键仍是显示或隐藏，按当前方式显示。浮窗盖在工作区右侧，不改变终端尺寸，避免 Claude Code、Codex 因窗口变化整屏重绘。浮窗在通知和浮动终端之下。按 `Esc`（焦点不在终端或输入框时）、再点切换按钮或点击面板外关闭，可拖拽调宽，点面板头部的图钉改回常驻。
+- **窗口控制防遮挡（UX-24）**：在 Windows（及右侧原生按钮的 Linux）桌面端，当右栏处于**隐藏**或**浮窗**状态时，主窗口与弹出的副窗口/标签窗口会在工作区卡片上方挂载一条 `36px`（`--app-header-height`）的 `--shell-frame` 顶栏（`[data-workspace-top-chrome]`）承接窗口拖拽、右栏切换按钮（与展开态 `0px` 水平对齐）和原生 `— □ ×` 按钮，同时同步 `TitleBarOverlaySync` 为 `frame` 底色并释放标签栏两侧占位。这样单栏与分屏右上角终端的边框、圆角、`⋯` 菜单和运行流光均 100% 不被 `— □ ×` 裁切；右栏**常驻展开**或 **F11 全屏**（以及 macOS / Web / Linux 平铺模式）时零高度开销；浮窗展开/收起保持 `0px` 工作区重排（不触发 PTY 尺寸变化），折叠左栏 + AppRail 时自动关闭 `cardBelowHeader` 避免双层顶栏。
 - Cursor 通过 `--file-uri` 打开 WSL 单个文件时不加 `--new-window`，其他情况保持上游行为。
-- 实现位于 `src/renderer/src/custom/` 下的 `right-panel-{prefs,copy,tabs,file-actions,terminal-insert}.ts`、`RightPanelFileMenu.tsx`、`ExplorerChanges.tsx`、`explorer-dotfiles.ts`、`RightPanelDock.tsx`，主进程 `src/main/ipc/shell/shell-owned-path-target.ts` 与 `src/main/external-editors/external-editor-launch.ts`。
+- 实现位于 `src/renderer/src/custom/` 下的 `right-panel-{prefs,copy,tabs,file-actions,terminal-insert}.ts`、`RightPanelFileMenu.tsx`、`ExplorerChanges.tsx`、`explorer-dotfiles.ts`、`RightPanelDock.tsx`，顶部壳栏防遮挡位于 `src/renderer/src/app-shell/chrome/{workspace-top-chrome.ts,TitleBarOverlaySync.tsx,sync-title-bar-overlay-colors.ts}`、`App.tsx`、`AppWorkspaceShell.tsx`、`TabGroupHeaderStrip.tsx`、`TeammateViewingRow.tsx` 与 `main.css`，主进程 `src/main/ipc/shell/shell-owned-path-target.ts` 与 `src/main/external-editors/external-editor-launch.ts`。
 
 #### 验证边界与回滚
 
@@ -356,79 +358,79 @@ git push --force-with-lease origin custom
 
 ## 六、编译与部署方案
 
-### 方案 B（主力推荐）：官方安装包 + 本地纯 JS 构建热替换
+### 方案 B（主力推荐）：官方二进制基线缓存 + 本地纯 JS 构建完整更新包
 
 **核心优势**：
 
-- 复用官方签名 `Orca.exe`、Windows 原生模块（`node-pty` 等）和 WSL `orca-server`；
-- WSL 里只需 Node/pnpm，不需要 Windows VS Build Tools / Rust 编译链；
-- 每次部署自动备份原版、自动按上游 `config/electron-builder.config.cjs` 的 `asarUnpack` 规则重打包 `app.asar`、自动做全量 SHA-256 校验，并生成一键应用/回滚 `.bat`。
+- **每版仅下载一次官方二进制基线**：首次针对目标上游版本 `vX.Y.Z` 构建时，`scripts/custom/official_win_base.py` 自动从 `stablyai/orca` GitHub Release 拉取并校验官方 `orca-windows-setup.exe`（校验 `latest.yml` SHA-512 与 Release SHA-256，校验内嵌 `app.asar` 版本），原子解包缓存到 `~/.cache/orca-custom-win-base/<ver>/`（可通过 `--base-cache-dir` 或 `ORCA_WIN_BASE_CACHE` 覆写）。同一版本后续本地优化全部命中本地缓存（`<0.3s` 校验、零网络下载、零重复解包）。
+- **WSL 内零原生编译链**：只需 Node/pnpm 编 JS 层（`build:cli` + `build:electron-vite`），自动按上游 `config/electron-builder.config.cjs` 的 `asarUnpack` 规则重打包 `app.asar` 与 `app.asar.unpacked/out/**`，再叠加至官方签名 `Orca.exe` / DLL / `locales/` / 原生模块树。
+- **自包含跨版本完整更新包**：默认输出完整 ZIP（含 `_orca-manifest.txt` 全量 SHA-256 清单、事务换装脚本与一键跨版本回滚），**不再要求公司/家里 Windows 电脑先装官方版升级**，任意旧版（如 `1.4.300 → 1.4.312`）及同版本修订均可双击直接更新。
 
-#### 完整升级操作步骤（每次同步新版本时）
+#### 完整升级与本地迭代步骤
 
-1. **先升级官方客户端与 WSL 服务端到目标版本 `vX.Y.Z`**（确保桌面端与 WSL 服务端版本一致）：
-   - Windows 安装官方 `orca-windows-setup-X.Y.Z.exe`；
-   - WSL 更新 `~/.local/share/orca-server/current` 并重启 `orca-serve.service`（用 `orca-ide status` 确认 `ready`）。
-2. **同步本仓库并安装依赖**：
+1. **同步上游版本并安装依赖**（仅升级上游新版本时执行；同版本本地迭代可跳过）：
    ```bash
    cd ~/code/custom_tool/orca
    ./scripts/custom/sync-upstream.sh vX.Y.Z
-   # 首次或 lockfile 变更时执行（WSL 方案 B 无需 Linux Electron 二进制，--ignore-scripts 可避免下载 120MB 二进制卡住）
+   # 首次或 lockfile 变更时执行（WSL 无需 Linux Electron 二进制，--ignore-scripts 避免下载 120MB 二进制卡住）
    pnpm install --frozen-lockfile --ignore-scripts && pnpm run build:packages
    ```
    > 若本地 `pnpm` 版本低于 `package.json` 的 `packageManager` 声明，可先执行 `corepack enable && corepack prepare --activate` 或通过 `pnpm` 自动切换。
-3. **编译桌面 JS 并生成 Windows 补丁包**：
+2. **编译桌面 JS 并打包 Windows 完整更新包**：
    ```bash
+   # 默认：构建 JS + 命中或拉取官方基线缓存 + 输出完整 ZIP 与 .sha256 到 /mnt/d/Orca/Updates
    ./scripts/custom/build-win-patch.sh
-   ```
-   该脚本依次执行：
-   - `pnpm run build:cli && pnpm run build:electron-vite`（如还修改了移动网页端可加 `--full-js`）；
-   - 校验本仓库 `package.json` 版本与 `D:\Orca\App\resources\app.asar` 版本一致；
-   - 首次针对该版本自动备份官方原版到 `D:\Orca\App\resources\_backup-<ver>\`（已存在则不覆盖）；
-   - 重打包 `app.asar`（保留官方 `package.json`、`resources/` 与未重建子树）并全量回读校验 SHA-256；
-   - 输出就绪目录 `D:\Orca\App\resources\_patch-<ver>\`。
-4. **应用补丁（在 Windows 侧执行）**：
-   - 双击 `D:\Orca\App\resources\_patch-<ver>\apply-patch.bat`；
-   - 输入 `Y` 自动关闭桌面 `Orca.exe`（**WSL 内的 `orca-server` 和所有终端会话均保持存活，不会中断**），替换并校验 SHA-256 后自动重新启动 Orca。
-5. **一键回滚**：
-   - 若定制版出现任何异常，直接双击 `D:\Orca\App\resources\_patch-<ver>\rollback-patch.bat` 即可 5 秒恢复原版。
 
-> 注：如果只改了极少几行且不想跑 `pnpm install`，也支持先对 `D:\Orca\App\resources\` 做临时 bundle 热补丁，但长期仍建议以本仓库源码为准，避免源码与运行产物漂移。
+   # 同时输出立即可双击运行的解压目录（不会修改运行中的 /mnt/d/Orca/App）
+   ./scripts/custom/build-win-patch.sh --portable-dir /mnt/d/Orca/Updates --stage-dir /mnt/d/Orca/Updates/1.4.312-Custom
+   ```
+   常用参数：
+   - `--skip-build`：复用当前已编好的 `out/`（仅改脚本或重打包时快速出包）；
+   - `--full-js`：运行完整 JS 构建（含移动网页端）；
+   - `--portable-dir DIR` / `--no-portable`：指定 ZIP + `.sha256` 输出目录（默认 `/mnt/d/Orca/Updates`）或跳过 ZIP；
+   - `--stage-dir DIR`：额外生成可直接双击的解压安装目录；
+   - `--base-cache-dir DIR` / `--refresh-base` / `--official-installer FILE` / `--keep-installer`：覆盖官方基线缓存路径、强制刷新缓存、复用本机已有官方安装包或保留安装包；
+   - `--win-resources DIR`：保留的旧版同版本局部补丁模式（直接写入 `resources/_patch-<ver>/`，禁止与 `--portable-dir` / `--stage-dir` 混用）。
+3. **应用更新（在 Windows 侧执行）**：
+   - 双击解压目录中的 `apply-patch.bat`；
+   - 脚本先在临时目录完整校验全部文件 SHA-256（此时不打断运行中的 Orca），通过后仅请求主窗口优雅退出以保留副屏与分屏布局（**WSL 内的 `orca-server` 和所有终端会话保持存活**），在 `App` 同级目录建立 `_before-app-<hash>` 快照后执行原子换装，并通过桌面 `explorer.exe` 进程外脱离方式重启 Orca（关闭脚本 CMD 窗口不会连带关闭 Orca；资源管理器双击运行结束后自动暂停显示结果，命令行/`--check`/`--no-pause` 不阻塞）。
+4. **跨版本升级时同步 WSL 服务端**：
+   - 若从旧版本跨版本升级到新版本 `vX.Y.Z`，更新 Windows 客户端的同时请同步更新 WSL 内 `~/.local/share/orca-server/current` 并重启 `orca-serve.service`（用 `orca-ide status` 确认 `ready`），保持桌面端与服务端版本一致。
+5. **一键跨版本回滚**：
+   - 若新版本出现任何异常，直接双击同一解压目录中的 `rollback-patch.bat` 即可从 `App` 同级 `_before-app-<hash>` 快照完整恢复更新前的程序文件（支持多步链式跨版本回滚），随后脱离重启 Orca。
 
 ---
 
 ### Windows 通用更新包（家里和办公室）
 
-两台电脑可以使用同一份 ZIP。这个包要求 Windows 已安装的 Orca 与补丁版本完全相同，跨版本请先通过官方渠道更新 Windows 客户端。安装程序不会更新 WSL 服务。
+两台电脑共用同一份 `Orca-Windows-<ver>-custom-<hash>.zip` 与 `.zip.sha256`。包内自带官方签名二进制与全部桌面定制，**支持跨版本直接升级与同版本修订覆盖**，无需提前运行官方安装程序；安装器不会修改 WSL 服务端（跨版本时脚本会提醒同步升级 WSL `orca-server`）。
 
-在方案 B 构建命令后追加 `--portable-dir .tmp/updates`，生成可复制到其它电脑的 ZIP 和 SHA-256 文件。已完成对应源码的构建时可同时使用 `--skip-build`。打包器按 ASAR 清单选取文件，不读取用户配置。Windows 脚本由 `scripts/custom/portable-update.ps1` 生成，发布 ZIP 内的使用说明取自下文。
+Windows 脚本由 `scripts/custom/portable-update.ps1` 与 `scripts/custom/portable-cleanup.ps1` 经 `scripts/custom/portable_win_patch.py` 组装，自动保留安装目录内的 `Uninstall Orca.exe`（`unins*`）、`resources\windows-update-origin.txt` 与 `_backup*`/`_before*`/`_patch*`/`_orca-*`；备份目录位于 `App` 同级（`D:\Orca\_before-app-<hash>`），避免递归嵌套。
 
-**发布与清理** · 两台电脑都使用 Orca 安装根目录下的 `Updates` 存放通用 ZIP、同名 `.sha256` 和解压目录。解压目录命名为 `<版本>`、`<版本>-<修订名>`（如 `1.4.312-UX7`）或与 ZIP 主文件名相同。每次发布新修订时使用独立目录，旧包留到安装成功后再清理。不要手工覆盖还在使用的回滚入口。
+**发布与清理** · 两台电脑都使用 Orca 安装根目录下的 `Updates` 存放通用 ZIP、同名 `.sha256` 和解压目录。解压目录命名为 `<版本>`、`<版本>-<修订名>`（如 `1.4.312-CaptionFix`）或与 ZIP 主文件名相同。每次发布新修订时使用独立目录，旧包留到安装成功后再清理，不要手工覆盖还在使用的回滚入口。
 
-- 打包器将构建时间和 `scripts/custom/portable-cleanup.ps1` 嵌入 `update.ps1`。优先按版本号比较，相同版本按构建时间比较，不依赖文件复制时间或目录后缀。此前没有时间标记的旧格式包排在带标记的包之前。
-- 安装成功后只检查当前更新目录里的定制 ZIP。校验文件存在时需与 ZIP 匹配，解压目录里的所有文件都与该旧包一致才清理。保留无法核对的目录、链接、混有其他文件的目录，以及当前包和更新的包。检查、回滚和安装失败均不触发清理。
-- 当前补丁已安装时，可在对应目录用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\update.ps1" -Action Clean` 单独清理。它核对当前安装与包的哈希，不关闭或重启客户端。只处理通用更新目录，保留官方安装程序、应用目录下的备份和用户数据。
+- 打包器将构建时间和 `scripts/custom/portable-cleanup.ps1` 嵌入 `update.ps1`。优先按版本号比较，相同版本按构建时间比较，同时兼容旧版局部包与新版完整包格式。
+- 安装成功后只检查当前更新目录里的定制 ZIP。校验文件存在时需与 ZIP 匹配，解压目录里的所有文件都与该旧包一致才清理；保留无法核对的目录、链接、混有其他文件的目录，以及当前包、更新的包和官方 `orca-windows-setup*.exe`。检查、回滚和安装失败均不触发清理。
+- 当前更新包已安装时，可在对应目录用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\update.ps1" -Action Clean` 单独清理（不关闭或重启客户端）。
 
 <!-- portable-guide -->
 
-Orca Windows 定制更新包 · `<ver>`
+Orca Windows 完整定制更新包 · `<ver>`
 
-1. 适用于已安装 Orca `<ver>` 的 Windows 电脑，包含当前全部桌面定制。保留这台电脑的账号、布局方案和连接。尚未配对时，仍需在 Orca 内配对远程主机。
-2. 把整个 ZIP 复制到本机，解压到一个新目录。若 Windows 标记了下载文件，请核对来源和 SHA-256 后，在 ZIP 属性中解除锁定再解压。保留内层 `payload.zip` 原样。
-3. 保存编辑中的文件，双击 `apply-patch.bat`。脚本优先识别正在运行的客户端，若提示选择目录，可把 `Orca.exe` 拖入窗口并按回车。校验通过后会请求关闭主窗口，等进程退出后更新并重新启动 Orca。
-4. 在家打开 Tailscale 连接的工作区，底部应显示「远程」。点终端或聊天中的 `D:\项目\a.txt`，默认按远程 `/mnt/d/项目/a.txt` 访问。远端找不到文件时不会改开家里的 D 盘。远端使用非默认挂载点时请直接使用 Linux 路径。
-5. 回滚时双击同一份压缩包解压出来的 `rollback-patch.bat`。脚本会自动关闭 Orca，恢复这台电脑更新前的应用文件，然后重新启动。请在回滚前保留安装目录 resources 下以 `_before-` 开头的备份文件夹。
-6. 如需指定安装目录，请在解压目录的 PowerShell 中运行以下命令，将示例路径换为 `Orca.exe` 所在目录。回滚时把 Apply 换成 Rollback。
+1. 适用范围：内含官方签名的 Orca `<ver>` 完整 Windows 运行时二进制与当前全部桌面定制，支持从任意已安装旧版本直接跨版本升级，也支持同版本定制修订直接覆盖更新。保留这台电脑的账号、布局方案、配对信息和本地设置。
+2. 解压准备：把整个 ZIP 复制到本机，解压到一个新目录（如 `D:\Orca\Updates\<ver>-Custom`）。若 Windows 标记了下载文件，请核对来源和 SHA-256 后，在 ZIP 属性中解除锁定再解压。保留内层 `payload.zip` 原样，不要解压内层压缩包。
+3. 一键安装：保存编辑中的文件，双击 `apply-patch.bat`。脚本会先在临时目录完整校验全部应用文件（不打断运行中的 Orca），通过后优先识别运行中的客户端（或拖入 `Orca.exe`），仅请求主窗口优雅退出以保留副屏与分屏布局，自动在安装目录同级建立 `_before-app-` 更新前快照，换装完成后通过系统桌面脱离重启 Orca（关闭命令窗口不会关闭 Orca；双击结束会自动暂停便于查看结果）。
+4. 跨版本服务端提醒：若从旧版本跨版本升级到 `<ver>`，请同步升级公司 WSL 侧 `orca-server` 至 `v<ver>` 并用 `orca-ide status` 确认就绪，以免桌面端与服务端版本不一致。在家通过 Tailscale 连接的工作区，底部应显示「远程」，点击 `D:\项目\a.txt` 按远端 `/mnt/d/项目/a.txt` 解析，找不到时不会误开家里本机同名文件。
+5. 一键跨版本回滚：双击同一份解压目录中的 `rollback-patch.bat`。脚本会校验备份完整性、优雅关闭 Orca、完整恢复更新前版本的程序文件并脱离重启（支持多步链式回滚）。回滚前请保留安装目录同级以 `_before-app-` 开头的备份文件夹。
+6. 命令行参数：
+   - 仅校验更新包与当前客户端状态（不退出 Orca、不改文件、不暂停）：`.\apply-patch.bat --check`（命令行静默运行可加 `--no-pause`）；
+   - 指定安装目录（回滚将 `Apply` 改为 `Rollback`）：
 
    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File ".\update.ps1" -Action Apply -InstallDir "D:\Orca\App"
 
-两个批处理入口仅在本次更新进程使用 `RemoteSigned`，无需修改电脑的长期执行策略。如果只想检查版本和更新包校验值，可在解压目录运行 `.\apply-patch.bat --check`。此操作不会退出 Orca 或安装补丁。
+两个批处理入口仅在本次更新进程使用 `RemoteSigned`，无需修改电脑的长期执行策略。如果 Orca 提示保存文件，请在窗口内处理；若缩到托盘或无法确认主窗口，请从托盘退出。脚本最多等 60 秒，超时即停止，绝不强制结束进程。
 
-如果 Orca 提示保存文件，请在窗口内处理。若关闭窗口后缩到了托盘或无法确认主窗口，请用托盘菜单退出。脚本最多等 60 秒，超时会停止，不强制结束进程。版本不一致时不会关闭 Orca 或替换文件。
-
-若将 ZIP 和解压目录放在 Orca 安装根目录下的 Updates 中，安装成功后将清理可核对的旧定制 ZIP、对应校验文件和解压目录。保留当前更新包、回滚所需的备份及官方安装程序。有自己添加的文件时，旧目录会保留。
-
-本包只更新 Windows 应用程序文件，保留现有 WSL 服务、Tailscale 和配对信息。
+若将 ZIP 和解压目录放在 Orca 安装根目录下的 `Updates` 中，安装成功后将自动清理可核对的更早定制 ZIP、对应 `.sha256` 和干净解压目录，保留当前更新包、回滚备份、官方安装程序以及含有自定义文件的目录。本包只更新 Windows 应用程序文件，保留现有 WSL 服务、Tailscale 和配对信息。
 
 <!-- portable-guide -->
 
