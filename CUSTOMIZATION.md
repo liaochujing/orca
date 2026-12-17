@@ -147,15 +147,20 @@
 
 Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终端标签，无需先点一下获得焦点。标签上的小圆圈仍然保留。
 
-| 看到的提示                            | 表示什么                                                             |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| 一段高光沿边框顺时针移动，约 6 秒一圈 | Agent 正在工作或监控任务                                             |
-| 整圈边框持续明暗变化，约 1.9 秒一次   | 等待你澄清、批准或处理阻塞。回复后跟随任务的新状态切换               |
-| 边框亮一次，约 0.9 秒后恢复           | 刚刚收到本轮完成状态。中断、失败、状态丢失或切回已完成的标签不会触发 |
+| 看到的提示                                      | 表示什么                                                             |
+| ----------------------------------------------- | -------------------------------------------------------------------- |
+| 一道或对称两道流光沿边框匀速巡航，约 4.8 秒一圈 | Agent 正在工作或监控任务                                             |
+| 整圈边框持续明暗变化，约 1.9 秒一次             | 等待你澄清、批准或处理阻塞。回复后跟随任务的新状态切换               |
+| 边框亮一次，约 0.9 秒后恢复                     | 刚刚收到本轮完成状态。中断、失败、状态丢失或切回已完成的标签不会触发 |
 
-- 高光以原边框为中心，最亮处向内、向外各加粗约 2 个逻辑像素。前端有银白反光，两侧是分屏颜色的深浅切面，尾部渐细并恢复原来的亮度。单栏运行时以主题色细线为中心。
-- Windows 分屏固定预留 2 像素外沿，相邻分屏之间仍相隔 6 像素，分隔线的拖拽范围仍为 10 像素。任务开始和结束时不会改变终端大小。
-- 点标题栏左侧的彩色圆点换色，边框、高光和闪烁立即一起变色。单栏没有独立配色时沿用主题强调色。打开 Orca 的「减少视觉效果」或系统的减少动画选项后，运行和等待改用静态提示。
+- 运行态采用纯 CSS `@property` 锥形流光环，并通过 `ResizeObserver` 按窗格实际尺寸预计算 `linear(...)` 弧长逆映射时间函数（零每帧 JS / `requestAnimationFrame`），无论 3.2:1 宽单栏还是 2:1 / 1:2 分屏，顶边、转角与侧边均保持恒定线速度（双流转的 0° 与 180° 对称双峰按中心对称同步匀速）；同时按实测 `borderTopWidth` 贴齐边框外缘。
+- 支持在 Windows 桌面端即时切换运行边框流光样式，保存于本机 `localStorage`（`orca.custom.terminalBorderStyle.v1`）并通过 `storage` 事件实时同步至所有主、副窗口（`:root[data-win-border-style]`）：
+  - **单流转**：`钛金棱镜`（默认，阳极金属倒角折光 + 3.2px 内缘冷光）、`极光玻影`（OKLCH 液态玻璃连续流光环 + 对侧轻盈余芒）。
+  - **双流转**（对称 0° 与 180° 同步匀速）：`双钛金`（C2+C2）、`双极光`（H2+H2）、`钛金 + 极光`（C2+H2 混搭）。
+  - **关闭**：隐藏运行中流光，仅保留静态边框以及等待（呼吸）和完成（0.9 秒闪烁）提示。
+- 切换入口：可在「设置 → 外观 → 终端（展开高级 → 终端窗格）」（或在设置搜索“运行边框流光”“钛金棱镜”“极光玻影”）配置，也可直接在任意终端窗格右上角 `⋯` 菜单中一键切换。
+- Windows 分屏固定预留 2 像素外沿，外晕收敛在 `<= 3.5px`，相邻分屏之间仍相隔 6 像素，分隔线的拖拽范围仍为 10 像素。单栏运行时自动收敛至边框内侧不裁切，任务开始和结束时不会改变终端大小。
+- 点标题栏左侧的彩色圆点换色，边框、流光和闪烁立即一起变色。单栏没有独立配色时沿用主题强调色。打开 Orca 的「减少视觉效果」或系统的减少动画选项后，运行和等待改用静态提示；高对比度模式（`forced-colors`）下自动切换为系统高亮弧段；离屏窗口自动暂停动画。
 - 后台标签不占用当前分屏的边框。最小化窗口时暂停，恢复时只显示当前状态。按 `Ctrl+Shift+F7` 查找其他待处理会话。
 - 状态与 Orca 标签一致。普通 Shell 输出或仅有标题变化时，Orca 可能收不到明确的完成信号。这样会停止绕行，不额外提示完成。
 - 鼠标悬停在终端标签标题上。保留现有 Agent 图标和手动标题。自动标题精简部分重复的工具名前缀。活动标签获得更多宽度，需处理和失败的标题有颜色提示。悬停可看完整标题、状态、分屏编号以及可用的时间、模型与最近回复摘要。普通 Shell 或只有工具输出时，可能没有回复摘要。
@@ -170,7 +175,7 @@ Windows 主、副窗口自动生效。每个分屏跟随自己正在显示的终
 
 - 点一个终端，切到其他应用再切回 Orca。获得焦点的终端会短暂描边约 0.6 秒。停顿超过 30 秒后按普通字符键，也会提示这次输入落在哪个分屏。提示不会移动焦点，也不会拦下按键。
 - 输入焦点提示只短暂出现，和上面的 Agent 运行状态独立。
-- 实现位于 `src/renderer/src/assets/main.css`、`components/tab-bar/terminal-tabs/SortableTab.tsx`、`components/tab-group/TabGroupPanel.tsx`、`custom/tab-details.ts`、`custom/use-terminal-frame-activity.ts` 和 `custom/input-cue.ts`。分屏树和选色菜单订阅 `components/tab-group/panel/split-pane-accent-colors.ts` 的配色快照，手动改色无需调整布局。
+- 实现位于 `src/renderer/src/assets/main.css`、`components/tab-bar/terminal-tabs/SortableTab.tsx`、`components/tab-group/TabGroupPanel.tsx`、`components/tab-group/panel/TabGroupPaneActionsMenu.tsx`、`components/settings/terminal/appearance/{TerminalPaneAppearanceSection.tsx,terminal-pane-appearance-search.ts}`、`custom/{terminal-border-style.ts,terminal-border-copy.ts,TerminalBorderStyleMenuSection.tsx,uniform-border-sweep.ts,use-terminal-frame-activity.ts,desk-shortcuts.ts,tab-details.ts,input-cue.ts}`。分屏树和选色菜单订阅 `components/tab-group/panel/split-pane-accent-colors.ts` 的配色快照，手动改色无需调整布局。
 
 #### UX-11 · 修改副屏项目和保存多屏布局
 
