@@ -64,6 +64,39 @@ export function markDeskInput(scope: string, clearedAt = 0): void {
   })
 }
 
+// Pane → PTY of an unsent multi-line draft. Only presence is kept, never the text.
+const heldDrafts = new Map<string, string>()
+export function holdDeskDraft(pane: string, pty: string, text: string): void {
+  if (text.trim()) {
+    heldDrafts.set(pane, pty)
+  } else if (heldDrafts.get(pane) === pty) {
+    heldDrafts.delete(pane)
+  }
+}
+
+export function deskDraftHeld(pane: string, pty: string): boolean {
+  return heldDrafts.get(pane) === pty
+}
+
+/** Chat `/clear` starts the timer only once its Enter is in; a cancelled or uncertain send stays input. */
+export function observeDeskChatCommand(
+  pane: string | undefined,
+  command: string,
+  outcome: Promise<string> | undefined
+): void {
+  if (!desktopLiteAvailable || !pane || !outcome || command.trim() !== '/clear') {
+    return
+  }
+  void outcome.then(
+    (result) => {
+      if (result === 'submitted') {
+        markDeskInput(pane, Date.now())
+      }
+    },
+    () => {}
+  )
+}
+
 export function observeDeskTerminalInput(pane: string, data: string): void {
   if (!desktopLiteAvailable || !data) {
     return

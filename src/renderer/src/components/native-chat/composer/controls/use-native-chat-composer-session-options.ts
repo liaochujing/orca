@@ -1,3 +1,4 @@
+import { observeDeskChatCommand } from '@/custom/idle-input'
 import { useNativeChatSessionOptionCommand } from '../../session/options/terminal/use-native-chat-session-option-command'
 import { useNativeChatSessionOptions } from '../../session/options/terminal/use-native-chat-session-options'
 import type { NativeChatComposerProps } from '../native-chat-composer-types'
@@ -67,6 +68,7 @@ export function useNativeChatComposerSessionOptions({
   })
   const onCommandSent = useCallback(
     (command: string, delivery: NativeChatSendHandle) => {
+      observeDeskChatCommand(paneKey, command, delivery.outcome)
       if (!onSwitchToTerminal || !nativeChatCommandOpensTerminal(agent, command)) {
         return
       }
@@ -77,7 +79,7 @@ export function useNativeChatComposerSessionOptions({
         }
       })
     },
-    [agent, onSwitchToTerminal]
+    [agent, onSwitchToTerminal, paneKey]
   )
   return {
     ptyCommandRouting: {

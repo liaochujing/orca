@@ -1,4 +1,4 @@
-import { markDeskInput } from '@/custom/idle-input'
+import { holdDeskDraft, markDeskInput } from '@/custom/idle-input'
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useAppStore } from '@/store/index'
 import { panelLock } from '@/custom/desk-actions'
@@ -96,6 +96,7 @@ function Editor({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const scope = makePaneKey(target.context.tabId, target.pane.leafId)
   const remember = () => {
     if (input.current) {
       drafts.set(target.pane.terminal, {
@@ -104,6 +105,8 @@ function Editor({
         start: input.current.selectionStart,
         end: input.current.selectionEnd
       })
+      // A kept draft keeps the terminal out of idle cleanup, even after a later /clear.
+      holdDeskDraft(scope, target.ptyId, input.current.value)
     }
   }
   async function send(submit: boolean) {
@@ -114,11 +117,10 @@ function Editor({
     setBusy(true)
     setError('')
     try {
+      // A sent /clear is judged by the terminal's own input path, which knows what was on the line.
       await deliver(target, text, submit)
-      if (submit && text.trim() === '/clear') {
-        markDeskInput(makePaneKey(target.context.tabId, target.pane.leafId), Date.now())
-      }
       drafts.delete(target.pane.terminal)
+      holdDeskDraft(scope, target.ptyId, '')
       finish(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : word('sendError'))
@@ -139,7 +141,7 @@ function Editor({
           e.currentTarget.setSelectionRange(saved.start, saved.end)
         }}
         onChange={(e) => {
-          markDeskInput(makePaneKey(target.context.tabId, target.pane.leafId))
+          markDeskInput(scope)
           remember()
           setText(e.currentTarget.value)
         }}

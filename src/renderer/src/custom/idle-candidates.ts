@@ -23,9 +23,10 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { locationOf } from './desk-navigation'
 import { deskProject } from './desk-workspace'
-import { inputBoundary } from './idle-input'
+import { deskDraftHeld, inputBoundary } from './idle-input'
 import { idleStart } from './idle-state'
 
 export type Candidate = {
@@ -124,7 +125,8 @@ function terminal(tab: Tab) {
   if (
     (last && (!boundary || last > boundary + 500)) ||
     state.sleepingAgentSessionsByPaneKey[scope] ||
-    !emptyDraft(scope)
+    !emptyDraft(scope) ||
+    deskDraftHeld(scope, pty)
   ) {
     return null
   }
@@ -203,7 +205,9 @@ export function candidate(tab: Tab, now = Date.now()): Candidate | null {
   const pty = 'pty' in info && typeof info.pty === 'string' ? info.pty : undefined
   const agent = 'agent' in info && typeof info.agent === 'string' ? info.agent : undefined
   const knownGroup = state.groupsByWorktree[tab.worktreeId]?.find((g) => g.id === tab.groupId)
+  // The floating panel shows its tabs over any project, so count them as on screen.
   const visible =
+    isFloatingWorkspaceId(tab.worktreeId) ||
     !knownGroup ||
     !knownGroup.tabOrder.includes(tab.id) ||
     (state.activeWorktreeId === tab.worktreeId &&
