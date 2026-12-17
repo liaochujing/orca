@@ -10,16 +10,21 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useRightPanelCopy } from './right-panel-copy'
 import { updateRightPanelPrefs, useRightPanelPref } from './right-panel-prefs'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import {
   activeTerminalOf,
-  copyPathForm,
   insertPathIntoTerminal,
+  planTerminalInsert
+} from './right-panel-terminal-insert'
+import {
+  copyPathForm,
+  fileOwnerOf,
   isClientLocalOwner,
   openInVsCode,
   pathFormsFor,
   revealInExplorer,
-  vsCodeAvailability,
-  type FileOwner
+  vsCodeAvailability
 } from './right-panel-file-actions'
 
 function Hint({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -29,19 +34,21 @@ function Hint({ children }: { children: React.ReactNode }): React.JSX.Element {
 /** VS Code, Explorer, both path spellings and the active terminal, for one explorer row. */
 export function RightPanelFileMenuItems({
   path,
-  owner,
+  operationOwner,
   workspaceId
 }: {
   path: string
-  owner: FileOwner
+  operationOwner: FileExplorerOperationOwner
   workspaceId: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const copy = useRightPanelCopy()
+  const owner = fileOwnerOf(operationOwner)
   const vsCode = vsCodeAvailability(owner, workspaceId, t)
   const forms = pathFormsFor(path, owner)
-  // Read when the menu opens; a terminal that closes meanwhile is caught when inserting.
+  // Read when the menu opens; insertion re-checks the PTY and its host before typing.
   const terminal = activeTerminalOf(workspaceId)
+  const plan = terminal ? planTerminalInsert(terminal, path, operationOwner) : null
   return (
     <>
       <ContextMenuSeparator />
@@ -79,18 +86,25 @@ export function RightPanelFileMenuItems({
           {copy('copyWindowsPath')}
         </ContextMenuItem>
       ) : null}
-      <ContextMenuItem
-        disabled={!terminal}
-        onSelect={() => {
-          if (terminal) {
-            void insertPathIntoTerminal(terminal, path, owner)
-          }
-        }}
-      >
-        <TerminalSquare />
-        {copy('insertTerminal')}
-        {terminal ? <Hint>{terminal.title}</Hint> : <Hint>{copy('noTerminal')}</Hint>}
-      </ContextMenuItem>
+      {/* The terminal registry is Windows-only (UX-6), so other desktops keep upstream's menu. */}
+      {isWindowsDesktopClient() ? (
+        <ContextMenuItem
+          disabled={!plan?.ok}
+          onSelect={() => {
+            if (terminal) {
+              void insertPathIntoTerminal(terminal, path, operationOwner)
+            }
+          }}
+        >
+          <TerminalSquare />
+          {copy('insertTerminal')}
+          <Hint>
+            {plan?.ok && terminal
+              ? terminal.title
+              : copy(plan && !plan.ok ? plan.reason : 'noTerminal')}
+          </Hint>
+        </ContextMenuItem>
+      ) : null}
     </>
   )
 }

@@ -15,9 +15,10 @@ import { useRightPanelCopy } from './right-panel-copy'
 import { updateRightPanelPrefs, useRightPanelPref } from './right-panel-prefs'
 import {
   copyText,
+  fileOwnerOf,
   openInVsCode,
-  vsCodeAvailability,
-  type FileOwner
+  useNodeOperationOwner,
+  vsCodeAvailability
 } from './right-panel-file-actions'
 
 const MAX_ROWS = 8
@@ -70,16 +71,15 @@ function RowAction({
 /** The working tree's uncommitted files above the tree, from the status the tree already colors by. */
 export function ExplorerChanges({
   worktreeId,
-  worktreePath,
-  owner
+  worktreePath
 }: {
   worktreeId: string | null
   worktreePath: string | null
-  owner: FileOwner
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copy = useRightPanelCopy()
   const collapsed = useRightPanelPref('changesCollapsed')
+  const owner = fileOwnerOf(useNodeOperationOwner(undefined, worktreeId))
   const entries = useAppStoreEntry('gitStatusByWorktree', worktreeId) ?? NO_ENTRIES
   const files = useMemo(() => changedFiles(entries), [entries])
   if (!worktreeId || !worktreePath || files.length === 0) {

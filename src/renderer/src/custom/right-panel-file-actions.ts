@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getLocalPathOpenOwnerHostId,
@@ -11,11 +12,10 @@ import {
   getWindowsPathAccess,
   isWindowsDesktopClient
 } from '@/lib/files/os-open/windows-path-access'
-import {
-  getWorkspaceFileRevealOwner,
-  revealInFileManager
-} from '@/lib/files/os-open/reveal-in-file-manager'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { getFileExplorerOperationOwnerFromState } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type { AppState } from '@/store/types'
 import { getExternalEditorOpenCapability } from '@/lib/files/os-open/external-editor-open-capability'
 import { getWorkspaceEditorSshHost } from '@/components/file-actions/workspace-editor-ssh-target'
 import {
@@ -23,19 +23,57 @@ import {
   type OpenInMenuEntry
 } from '@/components/sidebar/workspace-actions/open/WorktreeOpenInMenu'
 import { showOpenFailureToast } from '@/components/sidebar/workspace-actions/open/worktree-open-failure-toast'
-import { executeTerminalPaneMenuPasteText } from '@/components/terminal-pane/input/paste/terminal-pane-menu-paste'
-import { shellEscapePath } from '../../../shared/shell/launch/shell-path-quoting'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { BUILT_IN_EDITOR_COMMANDS } from '../../../shared/editor/launch/open-in-applications'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { desktopDistro, onWindowsWsl } from './wsl-desktop'
 import { pathVariants, wslSpelling } from './wsl-paths'
-import { liveTerminals, type TerminalTarget } from './terminal-registry'
 import { rightPanelCopy } from './right-panel-copy'
 import { useRightPanelPref } from './right-panel-prefs'
 
-/** The host that owns an explorer path, as the explorer's own Reveal and Open in resolve it. */
+/** The host that owns an explorer path, for this computer's apps; 'unresolved' blocks them. */
 export type FileOwner = ExecutionHostId | 'unresolved'
+
+/**
+ * From the explorer's operation owner, which keeps a nested host: an SSH host behind a (local WSL)
+ * server is that SSH host's file, never the server's same-named path, so it gets no local route.
+ */
+export function fileOwnerOf(owner: FileExplorerOperationOwner | undefined): FileOwner {
+  switch (owner?.kind) {
+    case 'local':
+      return 'local'
+    case 'ssh':
+      return toSshExecutionHostId(owner.connectionId)
+    case 'runtime': {
+      const serverHost = toRuntimeExecutionHostId(owner.environmentId)
+      return owner.executionHostId === serverHost ? serverHost : 'unresolved'
+    }
+    default:
+      return 'unresolved'
+  }
+}
+
+export function workspaceOperationOwner(
+  state: AppState,
+  worktreeId: string | null
+): FileExplorerOperationOwner {
+  return worktreeId
+    ? getFileExplorerOperationOwnerFromState(state, worktreeId)
+    : { kind: 'unresolved' }
+}
+
+/** A row's own owner when the tree stamped one, else the workspace's. */
+export function useNodeOperationOwner(
+  operationOwner: FileExplorerOperationOwner | undefined,
+  worktreeId: string | null
+): FileExplorerOperationOwner {
+  const workspaceOwner = useAppStore(useShallow((s) => workspaceOperationOwner(s, worktreeId)))
+  return operationOwner ?? workspaceOwner
+}
 
 const DRIVE_PATH = /^[A-Za-z]:[\\/]/
 
@@ -142,11 +180,11 @@ async function distroFor(path: string, owner: FileOwner): Promise<string | null>
   return getWindowsPathAccess(host)?.wslDistro ?? (await desktopDistro(host))
 }
 
-/** Which path spellings the menu offers: Linux for POSIX paths and local drives, Windows only locally. */
+/** Both spellings only for this Windows computer or its WSL (UX-6); elsewhere Copy Path covers it. */
 export function pathFormsFor(path: string, owner: FileOwner): { wsl: boolean; windows: boolean } {
   const local = isClientLocalOwner(owner)
   return {
-    wsl: path.startsWith('/') || (local && (DRIVE_PATH.test(path) || !!parseWslUncPath(path))),
+    wsl: local && (path.startsWith('/') || DRIVE_PATH.test(path) || !!parseWslUncPath(path)),
     windows: local
   }
 }
@@ -184,75 +222,16 @@ export async function copyText(text: string): Promise<void> {
   }
 }
 
-/**
- * The workspace's current terminal: the shown tab of its active split first, then of its other
- * splits, then its last focused terminal tab. Within a tab, the pane that had focus.
- */
-export function activeTerminalOf(worktreeId: string | null): TerminalTarget | null {
-  if (!worktreeId) {
-    return null
-  }
-  const state = useAppStore.getState()
-  const groups = state.groupsByWorktree[worktreeId] ?? []
-  const activeGroup = groups.find((group) => group.id === state.activeGroupIdByWorktree[worktreeId])
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-  const terminalTabIds = [activeGroup, ...groups].flatMap((group) => {
-    const tab = group ? tabs.find((entry) => entry.id === group.activeTabId) : undefined
-    return tab?.contentType === 'terminal' ? [tab.entityId] : []
-  })
-  const lastTerminal = state.activeTabIdByWorktree[worktreeId]
-  if (lastTerminal) {
-    terminalTabIds.push(lastTerminal)
-  }
-  const live = liveTerminals().filter((target) => target.context.worktreeId === worktreeId)
-  for (const tabId of terminalTabIds) {
-    const inTab = live.filter((target) => target.context.tabId === tabId)
-    const focused = inTab.find(
-      (target) => target.context.managerRef.current?.getActivePane()?.leafId === target.pane.leafId
-    )
-    if (focused ?? inTab[0]) {
-      return focused ?? inTab[0]
-    }
-  }
-  return null
-}
-
-/** Pastes the quoted path into the terminal without Enter, in the spelling its shell reads. */
-export async function insertPathIntoTerminal(
-  target: TerminalTarget,
-  path: string,
-  owner: FileOwner
-): Promise<void> {
-  try {
-    const terminalOnWsl = target.host !== 'local' && onWindowsWsl(target.host)
-    const linux =
-      path.startsWith('/') || terminalOnWsl ? wslSpelling(path, await distroFor(path, owner)) : null
-    const text = linux ? shellEscapePath(linux, 'posix') : shellEscapePath(path, 'windows')
-    if (!target.current()) {
-      throw new Error('Terminal changed')
-    }
-    if (await executeTerminalPaneMenuPasteText(target.context, target.pane, 'programmatic', text)) {
-      target.pane.terminal.focus()
-    }
-  } catch {
-    toast.error(rightPanelCopy('insertFailed'))
-  }
-}
-
 /** The explorer's double-click: VS Code for files when chosen and reachable, else upstream's pin. */
-export function useDoubleClickOpen<T extends { path: string; isDirectory: boolean }>(
-  fallback: (node: T) => void,
-  connectionId: string | null
-): (node: T) => void {
+export function useDoubleClickOpen<
+  T extends { path: string; isDirectory: boolean; operationOwner?: FileExplorerOperationOwner }
+>(fallback: (node: T) => void): (node: T) => void {
   const mode = useRightPanelPref('doubleClickOpen')
   return useCallback(
     (node: T) => {
       const state = useAppStore.getState()
       const workspaceId = state.activeWorktreeId
-      const owner = getWorkspaceFileRevealOwner(state, workspaceId, {
-        connectionId,
-        runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, workspaceId)
-      })
+      const owner = fileOwnerOf(node.operationOwner ?? workspaceOperationOwner(state, workspaceId))
       if (
         mode !== 'vscode' ||
         node.isDirectory ||
@@ -263,6 +242,6 @@ export function useDoubleClickOpen<T extends { path: string; isDirectory: boolea
       }
       void openInVsCode(node.path, owner, workspaceId)
     },
-    [connectionId, fallback, mode]
+    [fallback, mode]
   )
 }

@@ -22,7 +22,7 @@ const many: GitStatusEntry[] = Array.from({ length: 12 }, (_, index) => ({
 function Panel(): React.JSX.Element {
   return (
     <div className="flex w-[320px] flex-col bg-sidebar text-foreground">
-      <ExplorerChanges worktreeId={WT} worktreePath="/home/dev/code/demo" owner="local" />
+      <ExplorerChanges worktreeId={WT} worktreePath="/home/dev/code/demo" />
       <div className="h-16 px-3 py-1 text-xs text-muted-foreground">(file tree)</div>
       <HiddenDotfilesNotice onShow={() => {}} />
     </div>

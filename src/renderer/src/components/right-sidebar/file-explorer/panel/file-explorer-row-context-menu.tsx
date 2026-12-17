@@ -52,7 +52,11 @@ import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-f
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
 import { RightPanelFileMenuItems } from '@/custom/RightPanelFileMenu'
-import { isClientLocalOwner } from '@/custom/right-panel-file-actions'
+import {
+  fileOwnerOf,
+  isClientLocalOwner,
+  useNodeOperationOwner
+} from '@/custom/right-panel-file-actions'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -122,7 +126,11 @@ export function FileExplorerRowContextMenu({
       runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
     })
   )
-  const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  // The row's operation owner keeps a nested SSH host that the route-level owner above drops.
+  const operationOwner = useNodeOperationOwner(node.operationOwner, activeWorktreeId)
+  const nodeOwner = fileOwnerOf(operationOwner)
+  const localOpenOwner = nodeOwner === 'unresolved' ? 'unresolved' : revealOwner
+  const revealBlocked = isRevealOrEditorOpenBlocked(localOpenOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
   const writesBlocked =
     node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
@@ -262,15 +270,19 @@ export function FileExplorerRowContextMenu({
       )}
       <RightPanelFileMenuItems
         path={node.path}
-        owner={revealOwner}
+        operationOwner={operationOwner}
         workspaceId={activeWorktreeId}
       />
       <ContextMenuSeparator />
-      <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={revealOwner} />
-      {isClientLocalOwner(revealOwner) ? null : (
+      <OpenInContextSubmenu
+        path={node.path}
+        workspaceId={activeWorktreeId}
+        owner={localOpenOwner}
+      />
+      {isClientLocalOwner(nodeOwner) ? null : (
         <ContextMenuItem
           disabled={revealBlocked}
-          onSelect={() => void revealInFileManager(node.path, revealOwner)}
+          onSelect={() => void revealInFileManager(node.path, localOpenOwner)}
         >
           <ExternalLink />
           {getRevealInFileManagerLabel(t)}

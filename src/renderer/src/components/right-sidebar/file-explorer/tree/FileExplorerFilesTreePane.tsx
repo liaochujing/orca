@@ -79,10 +79,7 @@ export function FileExplorerFilesTreePane({
     inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
   const { handleClick, handleWheelCapture } = handlers
-  const handleDoubleClick = useDoubleClickOpen(
-    handlers.handleDoubleClick,
-    activeRepo?.connectionId ?? null
-  )
+  const handleDoubleClick = useDoubleClickOpen(handlers.handleDoubleClick)
   const {
     handleMoveDrop,
     handleDragExpandDir,

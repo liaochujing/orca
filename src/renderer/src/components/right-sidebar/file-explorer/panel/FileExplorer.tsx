@@ -325,7 +325,6 @@ function FileExplorerFiles(): React.JSX.Element {
           <ExplorerChanges
             worktreeId={activeWorktreeId}
             worktreePath={activeWorktree?.path ?? null}
-            owner={openInOwner}
           />
         ) : null}
         {activeWorktree?.isSparse && (

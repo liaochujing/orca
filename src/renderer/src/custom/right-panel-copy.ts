@@ -11,9 +11,10 @@ const entries = {
   copyWindowsPath: ['复制 Windows 路径', 'Copy Windows Path'],
   insertTerminal: ['插入到当前终端', 'Insert into Active Terminal'],
   noTerminal: ['此工作区没有活动终端', 'No active terminal in this workspace'],
-  insertFailed: [
-    '未插入：终端已变化或已断开',
-    'Not inserted: the terminal changed or disconnected'
+  terminalOtherHost: ['活动终端与此文件不在同一主机', 'The active terminal runs on another host'],
+  insertUnsafe: [
+    '此路径无法在该终端安全输入，请改用复制路径',
+    'This path cannot be typed safely in that shell; copy it instead'
   ],
   noDistro: ['无法确定 WSL 发行版', 'Could not determine the WSL distribution'],
   copied: ['已复制', 'Copied'],
