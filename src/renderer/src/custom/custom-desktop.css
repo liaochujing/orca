@@ -183,7 +183,7 @@
   --split-card-strip-bg: var(--unified-strip-base);
   --split-card-strip-border: color-mix(
     in srgb,
-    var(--split-pane-accent) 18%,
+    var(--split-pane-accent) 22%,
     var(--sidebar-border)
   );
   border: 1.5px solid
@@ -215,15 +215,16 @@
 }
 
 /* Gentle accent wash on split headers; lower strips tint cleanly, top strips fade out on the right
-   so Windows native titlebar overlay controls blend seamlessly. */
+   so Windows native titlebar overlay controls blend seamlessly. Unfocused strips keep enough wash
+   to read each pane's color at a glance; focus adds a stronger wash on top. */
 [data-split-group]:not([data-split-top-edge]) {
-  --split-card-strip-bg: color-mix(in srgb, var(--split-pane-accent) 3%, var(--unified-strip-base));
+  --split-card-strip-bg: color-mix(in srgb, var(--split-pane-accent) 7%, var(--unified-strip-base));
 }
 
 [data-split-group]:not([data-unfocused-split-group]):not([data-split-top-edge]) {
   --split-card-strip-bg: color-mix(
     in srgb,
-    var(--split-pane-accent) 7.5%,
+    var(--split-pane-accent) 11%,
     var(--unified-strip-base)
   );
   --split-card-strip-border: color-mix(
@@ -260,8 +261,9 @@
 [data-has-split-groups] [data-split-group][data-split-top-edge] > [data-tab-group-strip-id] {
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--split-pane-accent) 3.5%, transparent) 0%,
-    transparent 55%
+    color-mix(in srgb, var(--split-pane-accent) 8%, transparent) 0%,
+    color-mix(in srgb, var(--split-pane-accent) 3%, transparent) 48%,
+    transparent 80%
   );
 }
 
@@ -270,8 +272,8 @@
   > [data-tab-group-strip-id] {
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--split-pane-accent) 8.5%, transparent) 0%,
-    color-mix(in srgb, var(--split-pane-accent) 3.5%, transparent) 48%,
+    color-mix(in srgb, var(--split-pane-accent) 12%, transparent) 0%,
+    color-mix(in srgb, var(--split-pane-accent) 5%, transparent) 48%,
     transparent 80%
   );
 }

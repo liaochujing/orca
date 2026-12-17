@@ -8,16 +8,20 @@ export type SplitPaneAccentColor = {
   readonly dark: string
 }
 
-/** Curated 8-hue palette tuned for legibility on both light and dark surfaces. */
+/**
+ * Curated 8-hue palette tuned for legibility on both light and dark surfaces. Auto assignment
+ * walks this order, so it is greedy by OKLab distance: the first four hues stay far apart in both
+ * themes, and near pairs (blue/violet, amber/orange) only meet once five or more splits are open.
+ */
 export const SPLIT_PANE_ACCENT_PALETTE: readonly SplitPaneAccentColor[] = [
   { id: 'blue', light: '#2563eb', dark: '#60a5fa' },
-  { id: 'emerald', light: '#059669', dark: '#34d399' },
-  { id: 'violet', light: '#7c3aed', dark: '#a78bfa' },
   { id: 'amber', light: '#d97706', dark: '#fbbf24' },
+  { id: 'emerald', light: '#059669', dark: '#34d399' },
+  { id: 'fuchsia', light: '#c026d3', dark: '#e879f9' },
   { id: 'rose', light: '#e11d48', dark: '#fb7185' },
   { id: 'cyan', light: '#0891b2', dark: '#22d3ee' },
-  { id: 'orange', light: '#ea580c', dark: '#fb923c' },
-  { id: 'fuchsia', light: '#c026d3', dark: '#e879f9' }
+  { id: 'violet', light: '#7c3aed', dark: '#a78bfa' },
+  { id: 'orange', light: '#ea580c', dark: '#fb923c' }
 ] as const
 
 const PALETTE_BY_ID = new Map<string, SplitPaneAccentColor>(
