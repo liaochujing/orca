@@ -15,6 +15,7 @@ import {
 } from './tab-agent-launch-options'
 import TabBarCreateEntry from './TabBarCreateEntry'
 import type { TabBarCreateEntryProps } from './tab-create-entry-props'
+import { useLaunchCommandAgentOptions } from '@/custom/launch-command-run'
 
 type PickerEntryProps = Omit<TabBarCreateEntryProps, 'agentPickerEntries' | 'agentOptions'> & {
   inventory: AgentPickerInventorySource
@@ -34,9 +35,10 @@ export function TabBarAgentPickerEntry({
 }): React.JSX.Element {
   const entries = useAgentPickerInventoryEntries(inventory)
   const commandOverrides = useAppStoreKey('settings', (settings) => settings?.agentCmdOverrides)
+  const customLaunchOptions = useLaunchCommandAgentOptions(props.worktreeId)
   const launchOptions = useMemo(
-    () => buildAgentPickerLaunchOptions(entries, commandOverrides),
-    [entries, commandOverrides]
+    () => [...buildAgentPickerLaunchOptions(entries, commandOverrides), ...customLaunchOptions],
+    [entries, commandOverrides, customLaunchOptions]
   )
   if (botHome) {
     return <BotChatPickerEntry {...props} {...botHome} overrides={commandOverrides} />

@@ -56,6 +56,7 @@ import {
   uniqueKeywords
 } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getLaunchCommandsSearchEntry } from '@/custom/launch-command-copy'
 
 function buildAgentSettingsKeywords(): string[] {
   const keywords = searchKeywords([
@@ -246,6 +247,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: getAgentAwakeSearchKeywords()
   },
   getDefaultAgentSearchEntry(),
+  getLaunchCommandsSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
     title: translate('auto.components.settings.agents.search.788559d398', 'Agent permissions'),

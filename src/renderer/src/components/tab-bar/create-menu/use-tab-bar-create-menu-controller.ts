@@ -21,6 +21,11 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import {
+  findLaunchCommandByOptionId,
+  isLaunchCommandOptionId,
+  runLaunchCommand
+} from '@/custom/launch-command-run'
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -209,6 +214,14 @@ export function useTabBarCreateMenuController({
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
   })
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
+    if (isLaunchCommandOptionId(option.id)) {
+      const entry = findLaunchCommandByOptionId(option.id)
+      if (!entry) {
+        return false
+      }
+      queueNewActiveTerminalFocusAfterNewTabMenuClose()
+      return runLaunchCommand({ worktreeId, groupId: resolvedGroupId, entry })
+    }
     if (option.row) {
       return option.setup
         ? launchAgentRow(option.row, option.setup, option.pickerEntry)
