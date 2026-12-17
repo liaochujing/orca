@@ -154,12 +154,14 @@ function Card({
   id,
   repoFor,
   merged,
-  active = false
+  active = false,
+  marker
 }: {
   id: string
   repoFor: Repo
   merged?: GroupHeaderRow
   active?: boolean
+  marker?: string
 }): React.JSX.Element {
   return (
     <MergedProjectScope
@@ -173,6 +175,8 @@ function Card({
         contentIndent={merged ? CHILD_INDENT - MERGED_PROJECT_INDENT_PULLBACK : CHILD_INDENT}
         flushSurface
         nativeDragEnabled={false}
+        windowMarkerLabel={marker ?? null}
+        windowMarkerOwnerKey={marker ? 'window:tab-2' : null}
       />
     </MergedProjectScope>
   )
@@ -221,7 +225,7 @@ export const list = defineFixture({
       <Card id="fin" repoFor={GATEWAY} />
       <Header row={groupHeader('tools', '开源工具', 2)} />
       <Card id="orca" repoFor={GATEWAY} active />
-      <Card id="tools" repoFor={GATEWAY} />
+      <Card id="tools" repoFor={GATEWAY} marker="Window 2" />
     </div>
   )
 })

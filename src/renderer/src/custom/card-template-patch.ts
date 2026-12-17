@@ -61,5 +61,17 @@ export function patchWorkspaceCardTemplate<T>(json: T): T {
     },
     { el: 'ScreenBadge' }
   )
+  // A card owned by another window draws only its window marker; the screen badge says which screen.
+  const marker = findNode(
+    identity,
+    (node) =>
+      node.el === 'Row' &&
+      node.when === 'vars.hasWindowMarker' &&
+      (node.children ?? []).some((child) => child.el === 'WindowMarkerIcon')
+  )
+  if (marker?.children) {
+    marker.props = { ...marker.props, gap: 'sm' }
+    marker.children.unshift({ el: 'ScreenBadge' })
+  }
   return template as T
 }

@@ -1,9 +1,13 @@
-import React, { useEffect, useSyncExternalStore } from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
-import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowWorkspaceRef,
+  focusWindowByKey,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { deskWindows, type DeskWindow } from './desk-requests'
 import { useSidebarCopy } from './sidebar-copy'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -119,11 +123,17 @@ async function publish(worktreeId: string | null, hostId: string | null): Promis
 
 /** Mounted once per window: keeps this window's own record current. */
 export function ScreenPresencePublisher(): null {
-  // Only a workspace actually on screen counts, not one kept selected behind Settings or a creation sheet.
-  const worktreeId = useAppStore((s) =>
+  // A workspace or tab window draws the workspace it claims; read it from the claim, since its view
+  // state need not match the main window's. Elsewhere only a workspace actually on screen counts,
+  // not one kept selected behind Settings or a creation sheet.
+  const snapshot = useWindowOwnershipSnapshot()
+  const claimed = useMemo(() => currentWindowWorkspaceRef(snapshot), [snapshot])
+  const shownId = useAppStore((s) =>
     s.activeWorktreeId && selectWorkspaceShown(s, s.activeWorktreeId) ? s.activeWorktreeId : null
   )
-  const hostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const worktreeId = claimed?.workspaceKey ?? shownId
+  const hostId = claimed ? claimed.hostId : activeHostId
   useEffect(() => {
     if (!window.api?.ownership?.deskWindows) {
       return
