@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 // Client-only sidebar preferences; localStorage keeps them per computer and `storage` syncs windows.
 const KEY = 'orca.custom.sidebar.v1'
@@ -74,4 +74,10 @@ export function useSidebarPref<K extends keyof SidebarPrefs>(key: K): SidebarPre
     () => getSidebarPrefs()[key],
     () => DEFAULTS[key]
   )
+}
+
+/** The same rows under a new identity whenever merging flips, so memos over row sizes recompute. */
+export function useMergeSizedRows<T>(rows: readonly T[]): readonly T[] {
+  const merge = useSidebarPref('mergeSingleProjects')
+  return useMemo(() => (merge ? rows : [...rows]), [rows, merge])
 }

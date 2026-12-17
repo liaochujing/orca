@@ -19,7 +19,6 @@ import type { RenderRow } from '../listing/render-row'
 import { getWorktreeSidebarRevealTopInset } from '../navigation/worktree-sidebar-reveal'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { createSidebarSmoothReveal } from './sidebar-smooth-reveal'
-import { mergedProjectHeaderAt } from '@/custom/merged-project-rows'
 import { useSidebarPref } from '@/custom/sidebar-prefs'
 
 export type WorktreeListVirtualizer = ReturnType<typeof useWorktreeListVirtualizer>
@@ -47,14 +46,7 @@ export function useWorktreeListVirtualizer(args: {
 }) {
   const { renderRows, firstHeaderIndex, scrollRef, scrollOffsetRef } = args
   const mergeSingleProjects = useSidebarPref('mergeSingleProjects')
-  // Custom: a merged project's header takes no space, so it never pins.
-  const stickyHeaderIndexes = useMemo(
-    () =>
-      getStickyHeaderIndexes(renderRows).filter(
-        (index) => !mergedProjectHeaderAt(renderRows, index, mergeSingleProjects)
-      ),
-    [renderRows, mergeSingleProjects]
-  )
+  const stickyHeaderIndexes = useMemo(() => getStickyHeaderIndexes(renderRows), [renderRows])
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
   )

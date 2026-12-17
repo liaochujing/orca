@@ -27,6 +27,7 @@ import {
 } from './root-project-header-drop'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useMergeSizedRows } from '@/custom/sidebar-prefs'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const readLiveRepos = (): readonly Repo[] => getAppStoreState().repos
@@ -256,29 +257,31 @@ export function useWorktreeSidebarHeaderDrag(args: {
     onCommitRootProjectOrder: commitRootProjectOrder,
     getScrollContainer: () => scrollRef.current
   })
+  // Custom: merged headers size to zero, so section ends follow the merge setting too.
+  const sizedRows = useMergeSizedRows(renderRows)
   const repoHeaderSectionEndByRepoId = useMemo(
     () =>
       getRepoHeaderSectionEndByRepoId({
-        rows: renderRows,
+        rows: sizedRows,
         firstHeaderIndex
       }),
-    [firstHeaderIndex, renderRows]
+    [firstHeaderIndex, sizedRows]
   )
   const projectGroupHeaderSectionEndByGroupId = useMemo(
     () =>
       getProjectGroupHeaderSectionEndByGroupId({
-        rows: renderRows,
+        rows: sizedRows,
         firstHeaderIndex
       }),
-    [firstHeaderIndex, renderRows]
+    [firstHeaderIndex, sizedRows]
   )
 
   const rootProjectHeaderSectionEndByKey = useMemo(
     () =>
       hasProjectGroups
-        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex)
+        ? getRootProjectHeaderSectionEndByKey(sizedRows, firstHeaderIndex)
         : EMPTY_INDEX_MAP,
-    [hasProjectGroups, renderRows, firstHeaderIndex]
+    [hasProjectGroups, sizedRows, firstHeaderIndex]
   )
 
   return {

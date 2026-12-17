@@ -80,6 +80,8 @@ const structure = (s: AppState): readonly unknown[] => [
   s.collapsedGroups,
   s.groupBy,
   s.sortBy,
+  s.projectOrderBy,
+  s.workspaceHostOrder,
   s.settings
 ]
 

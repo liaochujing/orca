@@ -17,6 +17,10 @@ import type { RepoHeaderProjectActions } from '@/components/sidebar/worktree-lis
 import { RepoScanUnavailableIndicator } from '@/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator'
 import { getSidebarPrefs, setSidebarPref } from './sidebar-prefs'
 import { useSidebarCopy } from './sidebar-copy'
+import { useTranslate } from '@/i18n/use-translate'
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
+import { getRepoHeaderCreateState } from '@/components/sidebar/worktree-list/rows/repo-header-create-state'
+import type { Repo } from '../../../shared/repository/repo-types'
 
 // Header icon (16px) plus its gap: seats the merged card's project mark where headers draw theirs.
 export const MERGED_PROJECT_INDENT_PULLBACK = 22
@@ -120,13 +124,30 @@ export function MergedProjectSubMenu({
 }: {
   disabled?: boolean
 }): React.JSX.Element | null {
-  const word = useSidebarCopy()
   const merged = useContext(MergedProjectContext)
-  const repo = merged?.header.repo
-  if (!merged || !repo) {
-    return null
-  }
+  return merged?.header.repo ? (
+    <MergedProjectSubMenuBody merged={merged} repo={merged.header.repo} disabled={disabled} />
+  ) : null
+}
+
+function MergedProjectSubMenuBody({
+  merged,
+  repo,
+  disabled
+}: {
+  merged: MergedProject
+  repo: Repo
+  disabled?: boolean
+}): React.JSX.Element {
+  const word = useSidebarCopy()
+  const t = useTranslate()
   const { header, actions } = merged
+  const sshGate = useRepoSshGate(repo)
+  // Same gate as the header's create button: a disconnected SSH target cannot take a new workspace.
+  const createState = getRepoHeaderCreateState(
+    { repo, label: header.label ?? repo.displayName, sshGate },
+    t
+  )
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={disabled}>
@@ -135,6 +156,8 @@ export function MergedProjectSubMenu({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
         <DropdownMenuItem
+          disabled={createState?.disabled === true}
+          title={createState?.disabled ? createState.tooltip : undefined}
           onSelect={() =>
             actions.onCreateForRepo(repo, {
               pinHost: isSingleHostProjectHeader(header),
