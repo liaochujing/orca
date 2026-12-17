@@ -6,15 +6,16 @@ import type {
 const LOOPBACK_WS_ENDPOINT_PATTERN =
   /^wss?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i
 
-/** A manually paired loopback WSL environment on the same Windows host (without a managed wsl-host deployment). */
-export function isLoopbackWslRuntimeEnvironment(environment: {
+type LoopbackWslEnvironment = {
   name?: string | null
   orcadDeployment?: OrcadDeploymentLink | null
   sshAccess?: KnownRuntimeEnvironment['sshAccess'] | null
   connectionDependency?: KnownRuntimeEnvironment['connectionDependency']
   endpoints?: readonly { endpoint: string }[] | null
-}): boolean {
-  if (environment.orcadDeployment || environment.sshAccess || environment.connectionDependency) {
+}
+
+export function isLoopbackWslCandidate(environment: LoopbackWslEnvironment): boolean {
+  if (environment.orcadDeployment || environment.sshAccess) {
     return false
   }
   if (!environment.name || !/\bwsl\b/i.test(environment.name)) {
@@ -24,4 +25,9 @@ export function isLoopbackWslRuntimeEnvironment(environment: {
     environment.endpoints?.length &&
     environment.endpoints.every((ep) => LOOPBACK_WS_ENDPOINT_PATTERN.test(ep.endpoint))
   )
+}
+
+/** Loopback alone cannot distinguish a paired WSL from a tunnel to a different computer. */
+export function isLoopbackWslRuntimeEnvironment(environment: LoopbackWslEnvironment): boolean {
+  return !environment.connectionDependency && isLoopbackWslCandidate(environment)
 }

@@ -13,8 +13,22 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { deskPanelOpen } from './DeskPanel'
 import { listenDeskRequests } from './desk-requests'
 import { liveTerminals } from './terminal-registry'
+import { checkLocalWsl } from '@/lib/files/os-open/verified-local-wsl'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appRuntimeStatusSubscriptions } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 export function useDeskShortcuts() {
+  const environments = useAppStoreKey('runtimeEnvironments')
+  useEffect(() => {
+    if (!isWindowsDesktopClient()) {
+      return
+    }
+    const refresh = () => checkLocalWsl(environments)
+    refresh()
+    return environments.some((env) => env.connectionDependency)
+      ? appRuntimeStatusSubscriptions().subscribeStatuses(refresh)
+      : undefined
+  }, [environments])
   useEffect(() => {
     if (!isWindowsDesktopClient()) {
       return

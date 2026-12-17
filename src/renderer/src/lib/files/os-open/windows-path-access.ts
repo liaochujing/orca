@@ -11,6 +11,7 @@ import { isLoopbackWslRuntimeEnvironment } from '../../../../../shared/custom/lo
 import { windowsDrivePathToLinux } from '../../../../../shared/file-access/wsl-paths'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
+import { verifiedLocalWsl } from './verified-local-wsl'
 
 type WslEnvironmentSource = readonly (Pick<
   PublicKnownRuntimeEnvironment,
@@ -93,7 +94,7 @@ export function isLoopbackWslRuntimeHost(
     return false
   }
   const entry = (environments ?? readKnownEnvironments()).find((e) => e.id === host.environmentId)
-  return Boolean(entry && isLoopbackWslRuntimeEnvironment(entry))
+  return Boolean(entry && (isLoopbackWslRuntimeEnvironment(entry) || verifiedLocalWsl(entry)))
 }
 
 /** {@link windowsPathAccess} for the owner host, from the WSL hosts the renderer knows. */

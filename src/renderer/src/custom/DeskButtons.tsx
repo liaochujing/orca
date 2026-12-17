@@ -4,7 +4,7 @@ import { Laptop, Network, Undo2, ListChecks, PanelsTopLeft, Monitor } from 'luci
 import { Button } from '@/components/ui/button'
 import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAgentBucketCounts'
 import { Badge } from '@/components/ui/badge'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -14,34 +14,33 @@ import {
   isWindowsDesktopClient
 } from '@/lib/files/os-open/windows-path-access'
 import { useOrigin } from './return-point'
+import { useSyncExternalStore } from 'react'
+import { subscribeLocalWsl, verifiedLocalWsl } from '@/lib/files/os-open/verified-local-wsl'
 
 function WorkspaceHostBadge() {
   const word = useDeskCopy()
-  const location = useAppStoreFields(workspaceOwnerKeys, (state) => {
+  const id = useAppStoreFields(workspaceOwnerKeys, (state) => {
     if (!state.activeWorktreeId) {
       return null
     }
-    const id =
+    return (
       getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId) ??
       state.activeWorkspaceExecutionHostId
-    const host = parseRoutableExecutionHostId(id)
-    if (!host) {
-      return null
-    }
-    if (host.kind === 'runtime') {
-      const entries = state.runtimeEnvironments
-      if (!entries.some((entry) => entry.id === host.environmentId)) {
-        return null
-      }
-      return getWindowsPathAccess(id, entries) || isLoopbackWslRuntimeHost(id, entries)
-        ? 'localHost'
-        : 'remoteHost'
-    }
-    return host.kind === 'local' ? 'localHost' : 'remoteHost'
+    )
   })
-  if (!location) {
+  const host = parseRoutableExecutionHostId(id)
+  const env = useAppStoreKey('runtimeEnvironments', (entries) =>
+    host?.kind === 'runtime' ? entries.find((e) => e.id === host.environmentId) : undefined
+  )
+  const verified = useSyncExternalStore(subscribeLocalWsl, () => !!env && verifiedLocalWsl(env))
+  if (!host || (host.kind === 'runtime' && !env)) {
     return null
   }
+  const location =
+    host.kind === 'local' ||
+    (env && (verified || getWindowsPathAccess(id, [env]) || isLoopbackWslRuntimeHost(id, [env])))
+      ? 'localHost'
+      : 'remoteHost'
   return (
     <Badge variant="compactMuted">
       {location === 'localHost' ? <Laptop aria-hidden="true" /> : <Network aria-hidden="true" />}
