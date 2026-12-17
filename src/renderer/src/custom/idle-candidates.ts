@@ -28,6 +28,14 @@ import { locationOf } from './desk-navigation'
 import { deskProject } from './desk-workspace'
 import { deskDraftHeld, inputBoundary } from './idle-input'
 import { idleStart, openedWithCommand } from './idle-state'
+import {
+  isPaneSleepRecord,
+  type SleepingAgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+
+function slept(record: SleepingAgentSessionRecord | undefined): boolean {
+  return record !== undefined && isPaneSleepRecord(record)
+}
 
 export type Candidate = {
   item: IdleSession
@@ -134,7 +142,8 @@ function terminal(tab: Tab) {
   const last = readKeyedTerminalInputAt({ [scope]: stamp }, scope)
   if (
     (last && (!boundary || last > boundary + 500)) ||
-    state.sleepingAgentSessionsByPaneKey[scope] ||
+    // Only a slept pane; a running agent keeps a 'live' record for crash resume and may be idle.
+    slept(state.sleepingAgentSessionsByPaneKey[scope]) ||
     !emptyDraft(scope) ||
     deskDraftHeld(scope, pty)
   ) {
