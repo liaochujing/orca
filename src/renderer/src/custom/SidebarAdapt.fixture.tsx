@@ -15,6 +15,8 @@ import {
   type WorkspaceSeed
 } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { MERGED_PROJECT_INDENT_PULLBACK, MergedProjectActions } from './merged-project-rows'
+import { MiniRail } from './MiniRail'
+import { useAppStore } from '@/store/index'
 
 // Sample data only: names mirror a typical multi-project setup.
 const WIDTH = 326
@@ -231,6 +233,20 @@ export const list = defineFixture({
       <Header row={groupHeader('tools', '开源工具', 2)} />
       <Card id="orca" repoFor={GATEWAY} active />
       <Card id="tools" repoFor={GATEWAY} />
+    </div>
+  )
+})
+
+export const miniRail = defineFixture({
+  width: 120,
+  setup: () => {
+    seedWorkspaces(SEEDS, now)
+    seedScreens()
+    useAppStore.setState({ activeWorktreeId: 'orca' })
+  },
+  render: () => (
+    <div className="flex h-[420px] bg-background">
+      <MiniRail />
     </div>
   )
 })

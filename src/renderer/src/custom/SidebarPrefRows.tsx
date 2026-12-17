@@ -25,6 +25,7 @@ export function SidebarPrefRows(): React.JSX.Element {
     <div role="group" aria-label={word('sidebarSection')} className="mt-0.75">
       <DropdownMenuLabel inset>{word('sidebarSection')}</DropdownMenuLabel>
       <PrefRow pref="mergeSingleProjects" label={word('mergeSingleProjects')} />
+      <PrefRow pref="miniRail" label={word('miniRail')} />
     </div>
   )
 }

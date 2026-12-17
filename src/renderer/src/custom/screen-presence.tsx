@@ -141,7 +141,40 @@ function screenNumbers(entries: Presence[]): Map<number, number> {
   return new Map(displays.map((entry, index) => [entry.display, index + 1]))
 }
 
-/** Where this client shows a workspace, once more than one window is open. Matches the Layouts numbering. */
+export type WorkspaceScreen = { key: string; screen: number | null; here: boolean }
+
+/** Windows of this client showing a workspace, once more than one is open; numbered like Layouts. */
+export function useWorkspaceScreens(
+  worktreeId: string,
+  hostId: string | null | undefined
+): WorkspaceScreen[] {
+  const presence = usePresence()
+  const entries = Object.entries(presence).filter(([, entry]) => !entry.minimized)
+  if (entries.length < 2) {
+    return []
+  }
+  const numbers = screenNumbers(entries.map(([, entry]) => entry))
+  const self = currentWindowKey()
+  return entries
+    .filter(
+      ([, entry]) =>
+        entry.worktreeId === worktreeId && (!entry.hostId || !hostId || entry.hostId === hostId)
+    )
+    .slice(0, 2)
+    .map(([key, entry]) => ({
+      key,
+      screen: numbers.get(entry.display) ?? null,
+      here: key === self
+    }))
+}
+
+export function focusScreenWindow(screen: WorkspaceScreen): void {
+  if (!screen.here) {
+    void focusWindowByKey(screen.key)
+  }
+}
+
+/** Where this client shows a workspace: a Screen N chip per window, blue for this one. */
 export function WorkspaceScreenBadge({
   worktreeId,
   hostId
@@ -150,52 +183,37 @@ export function WorkspaceScreenBadge({
   hostId: string | null | undefined
 }): React.JSX.Element | null {
   const word = useSidebarCopy()
-  const presence = usePresence()
-  const entries = Object.entries(presence).filter(([, entry]) => !entry.minimized)
-  if (entries.length < 2) {
-    return null
-  }
-  const numbers = screenNumbers(entries.map(([, entry]) => entry))
-  const self = currentWindowKey()
-  const shown = entries
-    .filter(
-      ([, entry]) =>
-        entry.worktreeId === worktreeId && (!entry.hostId || !hostId || entry.hostId === hostId)
-    )
-    .slice(0, 2)
+  const shown = useWorkspaceScreens(worktreeId, hostId)
   if (shown.length === 0) {
     return null
   }
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5">
-      {shown.map(([key, entry]) => {
-        const here = key === self
-        const label = `${word('screen')}${numbers.get(entry.display) ?? '?'}`
+      {shown.map((entry) => {
+        const label = `${word('screen')}${entry.screen ?? '?'}`
         return (
-          <Tooltip key={key}>
+          <Tooltip key={entry.key}>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                data-workspace-screen-badge={here ? 'current' : 'other'}
+                data-workspace-screen-badge={entry.here ? 'current' : 'other'}
                 className={cn(
                   'h-4 rounded-[4px] border px-1 text-[10.5px] font-medium leading-none tabular-nums',
-                  here
+                  entry.here
                     ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
                     : 'border-worktree-sidebar-border bg-background/60 text-muted-foreground hover:text-foreground'
                 )}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   event.stopPropagation()
-                  if (!here) {
-                    void focusWindowByKey(key)
-                  }
+                  focusScreenWindow(entry)
                 }}
               >
                 {label}
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
-              {`${word('shownOn')} ${label}${here ? ` · ${word('thisWindow')}` : ` · ${word('otherWindow')}`}`}
+              {`${word('shownOn')} ${label} · ${word(entry.here ? 'thisWindow' : 'otherWindow')}`}
             </TooltipContent>
           </Tooltip>
         )

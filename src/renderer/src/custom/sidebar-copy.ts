@@ -13,6 +13,7 @@ const entries = {
   expandSidebar: ['展开侧栏', 'Expand sidebar'],
   needsYou: ['待处理', 'Needs you'],
   working: ['运行中', 'Working'],
+  failed: ['失败', 'Failed'],
   done: ['已完成未读', 'Done, unread']
 } as const
 

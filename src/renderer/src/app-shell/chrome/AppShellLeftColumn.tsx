@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type React from 'react'
 import type { AppChromeLayout } from './use-app-chrome-layout'
+import { MiniRail } from '@/custom/MiniRail'
 
 type LeftColumnLayout = Pick<
   AppChromeLayout,
@@ -123,6 +124,9 @@ export function AppShellLeftColumn({
     <>
       {column}
       {listDirect ? <Fragment key="worktree-list-direct">{list}</Fragment> : null}
+      {layout.showSidebar && !layout.sidebarOpen && !layout.listHiddenByRailPage ? (
+        <MiniRail key="mini-rail" />
+      ) : null}
     </>
   )
 }
