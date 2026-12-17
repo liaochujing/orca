@@ -30,13 +30,13 @@ const repo = (id: string, displayName: string, badgeColor: string): Repo => ({
   badgeColor,
   addedAt: 0
 })
-const GATEWAY = repo('repo-orca', 'gateway-platform', '#e11d48')
+const GATEWAY = repo('repo-orca', 'api-gateway', '#e11d48')
 const NOTES = repo('repo-orca', 'notes-log', '#2563eb')
 
 const SEEDS: WorkspaceSeed[] = [
   {
     id: 'gw',
-    name: 'gateway-platform',
+    name: 'api-gateway',
     lastActivityMinutesAgo: 600,
     agents: [
       { agentType: 'codex', state: 'working', minutesAgo: 1, toolName: 'Edit', toolInput: 'a.ts' },
@@ -44,25 +44,25 @@ const SEEDS: WorkspaceSeed[] = [
     ]
   },
   { id: 'notes', name: 'notes-log', agents: [], lastActivityMinutesAgo: 1 },
-  { id: 'psy', name: 'psy', agents: [], lastActivityMinutesAgo: 2880 },
+  { id: 'reading', name: 'reading', agents: [], lastActivityMinutesAgo: 2880 },
   {
-    id: 'fml',
-    name: 'fml',
+    id: 'drafts',
+    name: 'drafts',
     lastActivityMinutesAgo: 3,
     agents: [
       { agentType: 'claude', state: 'blocked', minutesAgo: 3, prompt: 'Approve the migration?' }
     ]
   },
   {
-    id: 'fin',
-    name: 'fin',
+    id: 'reports',
+    name: 'reports',
     lastActivityMinutesAgo: 840,
     agents: [
       { agentType: 'claude', state: 'done', minutesAgo: 840, unread: true, message: 'Summarised' }
     ]
   },
   { id: 'orca', name: 'orca', agents: [], lastActivityMinutesAgo: 0 },
-  { id: 'tools', name: 'custom_tool', agents: [], lastActivityMinutesAgo: 900 }
+  { id: 'tools', name: 'toolkit', agents: [], lastActivityMinutesAgo: 900 }
 ]
 const worktrees = new Map(SEEDS.map((seed) => [seed.id, makeWorktree(seed, now)]))
 
@@ -219,11 +219,11 @@ export const list = defineFixture({
     <div className="flex flex-col bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
       <Card id="gw" repoFor={GATEWAY} merged={repoHeader(GATEWAY)} />
       <Card id="notes" repoFor={NOTES} merged={repoHeader(NOTES)} />
-      <Header row={groupHeader('personal', 'personal', 3)} />
-      <Card id="psy" repoFor={GATEWAY} />
-      <Card id="fml" repoFor={GATEWAY} />
-      <Card id="fin" repoFor={GATEWAY} />
-      <Header row={groupHeader('tools', '开源工具', 2)} />
+      <Header row={groupHeader('writing', 'Writing', 3)} />
+      <Card id="reading" repoFor={GATEWAY} />
+      <Card id="drafts" repoFor={GATEWAY} />
+      <Card id="reports" repoFor={GATEWAY} />
+      <Header row={groupHeader('tools', '工具', 2)} />
       <Card id="orca" repoFor={GATEWAY} active />
       <Card id="tools" repoFor={GATEWAY} marker="Window 2" />
     </div>

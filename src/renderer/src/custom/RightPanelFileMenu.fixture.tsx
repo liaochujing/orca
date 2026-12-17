@@ -63,7 +63,7 @@ export const remoteServerFile = defineFixture({
   setup: asWindowsDesktop,
   render: () => (
     <Row
-      path="/home/dev/code/demo/Makefile"
+      path="/home/user/code/demo/Makefile"
       owner={{
         kind: 'runtime',
         environmentId: 'office-wsl',
@@ -80,7 +80,7 @@ export const nestedSshFile = defineFixture({
   setup: asWindowsDesktop,
   render: () => (
     <Row
-      path="/home/dev/code/demo/Makefile"
+      path="/home/user/code/demo/Makefile"
       owner={{ kind: 'runtime', environmentId: 'local-wsl', executionHostId: 'ssh:build-box' }}
     />
   ),

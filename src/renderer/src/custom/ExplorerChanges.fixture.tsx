@@ -2,7 +2,7 @@ import { defineFixture } from '../component-fixtures/component-fixture'
 import type { GitStatusEntry } from '../../../shared/git/status/git-status-types'
 import { ExplorerChanges, HiddenDotfilesNotice } from './ExplorerChanges'
 
-const WT = 'demo::/home/dev/code/demo'
+const WT = 'demo::/home/user/code/demo'
 
 const few: GitStatusEntry[] = [
   { path: 'src/renderer/src/custom/ExplorerChanges.tsx', status: 'added', area: 'untracked' },
@@ -22,7 +22,7 @@ const many: GitStatusEntry[] = Array.from({ length: 12 }, (_, index) => ({
 function Panel(): React.JSX.Element {
   return (
     <div className="flex w-[320px] flex-col bg-sidebar text-foreground">
-      <ExplorerChanges worktreeId={WT} worktreePath="/home/dev/code/demo" />
+      <ExplorerChanges worktreeId={WT} worktreePath="/home/user/code/demo" />
       <div className="h-16 px-3 py-1 text-xs text-muted-foreground">(file tree)</div>
       <HiddenDotfilesNotice onShow={() => {}} />
     </div>
