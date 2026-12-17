@@ -1,3 +1,4 @@
+import { DeskHeaderActions } from '@/custom/DeskButtons'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
@@ -251,6 +252,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </TooltipContent>
           </Tooltip>
         )}
+        {isSecondaryWindow && <DeskHeaderActions />}
         <CollapsedSidebarProjectBadge
           visible={!sidebarOpen && activeView === 'terminal' && hasActiveWorktree}
         />

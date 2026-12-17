@@ -1,15 +1,12 @@
 import { desktopCopy } from '@/custom/desktop-copy'
 import type {
   DeskLayout,
+  DeskLayoutInfo,
   DeskShape,
   DeskWindow
 } from '../../../shared/window-ownership/desktop-tools'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import { askWindow, deskWindows } from './desk-requests'
 import { validShape } from './layout-model'
-import { captureLayout } from './desk-layout'
-import { useAppStore } from '@/store/index'
-import { lastShape } from './window-arrangement'
 
 const BOOK = 'orca.custom.layoutBook.v1'
 type Slot = { win: DeskWindow; state: DeskLayout }
@@ -43,48 +40,70 @@ function readBook(): Preset[] {
       )
   )
 }
-async function slotsFor(scope: string) {
+export type Target = { win: DeskWindow; info: DeskLayoutInfo }
+export type LayoutWindow = { win: DeskWindow; info: DeskLayoutInfo | null; unavailable: boolean }
+
+export async function layoutWindows(): Promise<LayoutWindow[]> {
   const windows = await deskWindows()
-  const states = await Promise.all(
-    windows.map(async (win): Promise<Slot | null> => {
+  return Promise.all(
+    windows.map(async (win) => {
       const result = await askWindow(win.key, { kind: 'layout' })
-      if (result === null) {
-        throw new Error(desktopCopy('busyWindow'))
-      }
-      if (
-        !result ||
-        typeof result !== 'object' ||
-        !('scope' in result) ||
-        (scope !== '*' && scope !== result.scope)
-      ) {
-        return null
-      }
-      return { win, state: result }
+      const info = result && typeof result === 'object' && 'state' in result ? result : null
+      return { win, info, unavailable: result === null }
     })
   )
-  return states.filter((s): s is Slot => !!s)
 }
-export async function savePreset(name: string, scope: string) {
-  const active = captureLayout()
-  const win =
-    scope === '@' ? (await deskWindows()).find((w) => w.key === currentWindowKey()) : undefined
-  const slots =
-    scope === '@'
-      ? win && active
-        ? [
-            {
-              win,
-              state: {
-                scope,
-                shape: { tree: active.shape.tree, tabs: active.shape.tabs.map(() => []) }
-              }
-            }
-          ]
-        : []
-      : await slotsFor(scope)
-  if (!slots.length) {
-    throw new Error(desktopCopy('noWorkspace'))
+
+export function windowScope(target: Target) {
+  return `!${target.info.state.scope}`
+}
+
+function matchingSlots(windows: LayoutWindow[], scope: string) {
+  if (windows.some((w) => w.unavailable || (scope === '*' && !w.info))) {
+    throw new Error(desktopCopy('busyWindow'))
   }
+  return windows.flatMap(({ win, info }) =>
+    info && (scope === '*' || scope === info.state.scope) ? [{ win, state: info.state }] : []
+  )
+}
+
+async function checkTarget(target: Target) {
+  const fresh = await askWindow(target.win.key, { kind: 'layout' })
+  if (
+    !fresh ||
+    typeof fresh !== 'object' ||
+    !('state' in fresh) ||
+    JSON.stringify(target.info.state) !== JSON.stringify(fresh.state)
+  ) {
+    throw new Error(desktopCopy('changedLayout'))
+  }
+  return fresh.state
+}
+
+async function collect(target: Target, scope: string) {
+  if (scope === '@' || scope === windowScope(target)) {
+    const active = await checkTarget(target)
+    const state =
+      scope === '@'
+        ? { scope, shape: { tree: active.shape.tree, tabs: active.shape.tabs.map(() => []) } }
+        : active
+    return [{ win: target.win, state }]
+  }
+  const slots = matchingSlots(await layoutWindows(), scope)
+  if (
+    !slots.some(
+      (s) =>
+        s.win.key === target.win.key &&
+        JSON.stringify(s.state) === JSON.stringify(target.info.state)
+    )
+  ) {
+    throw new Error(desktopCopy('changedLayout'))
+  }
+  return slots
+}
+
+export async function savePreset(name: string, scope: string, target: Target) {
+  const slots = await collect(target, scope)
   const list = readBook()
   if (list.some((p) => p.name === name && p.scope === scope)) {
     throw new Error(desktopCopy('duplicate'))
@@ -101,14 +120,16 @@ export function deletePreset(p: Preset) {
   )
 }
 
-async function applySlots(saved: Slot[], live: Slot[], template: boolean, position = true) {
+async function applySlots(saved: Slot[], live: Slot[], exact = false) {
   const used = new Set<string>()
+  const reserved = new Set(saved.map((row) => row.win.key))
   const pairs = saved.map((row) => {
-    const match = (s: Slot) =>
-      !used.has(s.win.key) && (template || s.state.scope === row.state.scope)
-    const actual =
-      live.find((s) => match(s) && s.win.key === row.win.key) ??
-      live.find((s) => match(s) && s.win.main === row.win.main)
+    const matches = live.filter((s) => !used.has(s.win.key) && s.state.scope === row.state.scope)
+    const keyed = matches.find((s) => s.win.key === row.win.key)
+    const others = matches.filter((s) => !reserved.has(s.win.key) && s.win.main === row.win.main)
+    const sameScreen = others.filter((s) => s.win.display === row.win.display)
+    const candidates = sameScreen.length ? sameScreen : others
+    const actual = keyed ?? (!exact && candidates.length === 1 ? candidates[0] : undefined)
     if (!actual) {
       throw new Error(desktopCopy('missing'))
     }
@@ -124,8 +145,8 @@ async function applySlots(saved: Slot[], live: Slot[], template: boolean, positi
           kind: 'restore',
           expected: actual.state,
           shape: row.state.shape,
-          win: position ? row.win : undefined,
-          template
+          win: row.win,
+          template: false
         },
         30000
       )
@@ -135,36 +156,30 @@ async function applySlots(saved: Slot[], live: Slot[], template: boolean, positi
     throw new Error(desktopCopy('partialLayout'))
   }
 }
-export async function applyPreset(p: Preset) {
-  if (p.scope === '@') {
-    return applyHere(p.slots[0]!.state.shape, true)
+export async function applyPreset(p: Preset, target: Target) {
+  if (p.scope === '@' || p.scope === windowScope(target)) {
+    return applyAt(target, p.slots[0]!.state.shape, p.scope === '@')
   }
-  await applySlots(p.slots, await slotsFor(p.scope), false)
+  if (p.scope !== '*' && p.scope !== target.info.state.scope) {
+    throw new Error(desktopCopy('changedLayout'))
+  }
+  await applySlots(p.slots, await collect(target, p.scope))
 }
-export async function applyHere(shape: DeskShape, template: boolean) {
-  const state = captureLayout()
-  if (!state) {
-    throw new Error(desktopCopy('targetWorkspace'))
-  }
-  const ok = await askWindow(currentWindowKey(), {
-    kind: 'restore',
-    expected: state,
-    shape,
-    template
-  })
+export async function applyAt(target: Target, shape: DeskShape, template: boolean) {
+  const ok = await askWindow(
+    target.win.key,
+    { kind: 'restore', expected: target.info.state, shape, template },
+    30000
+  )
   if (ok !== true) {
     throw new Error(desktopCopy('incomplete'))
   }
-}
-export function previousHere() {
-  const id = useAppStore.getState().activeWorktreeId
-  return id ? lastShape(id) : undefined
 }
 export function hasUndo() {
   return !!undo.length
 }
 export async function undoPreset() {
   if (undo.length) {
-    await applySlots(undo, await slotsFor('*'), false)
+    await applySlots(undo, matchingSlots(await layoutWindows(), '*'), true)
   }
 }

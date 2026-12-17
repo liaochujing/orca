@@ -1,7 +1,7 @@
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { panelLock } from '@/custom/desk-actions'
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { LayoutTargets } from './LayoutTargets'
 import {
   Columns2,
   Rows2,
@@ -14,17 +14,16 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { requestDeskPanel } from './DeskPanel'
 import { groupIds, rebind, shapeFor } from './layout-model'
-import { captureLayout } from './desk-layout'
 import {
   presets,
   savePreset,
   applyPreset,
   deletePreset,
-  previousHere,
-  applyHere,
+  applyAt,
+  windowScope,
+  type Target,
   undoPreset,
   hasUndo
 } from './layout-book'
@@ -36,66 +35,72 @@ const options = [
   ['three', PanelRight],
   ['grid', Grid2x2]
 ] as const
-function Layouts({
-  done,
-  lock
+function LayoutEditor({
+  target,
+  refresh,
+  lock,
+  setBusy
 }: {
-  done: (ok: boolean) => void
+  target: Target
+  refresh: () => void
   lock: ReturnType<typeof panelLock>
+  setBusy: (busy: boolean) => void
 }) {
   const word = useDeskCopy()
   const [name, setName] = useState('')
-  const [filter, setFilter] = useState<'project' | 'template' | 'all'>('project')
+  const [filter, setFilter] = useState<'single' | 'template' | 'project' | 'all'>('single')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
   const [remove, setRemove] = useState('')
   const [book, setBook] = useState(presets)
-  const [initial] = useState(captureLayout)
-  const id = useAppStoreKey('activeWorktreeId') ?? ''
-  const tabs = useAppStoreEntry('unifiedTabsByWorktree', id)
-  const focus = useAppStoreEntry('activeGroupIdByWorktree', id)
-  const groups = useAppStoreEntry('groupsByWorktree', id)
-  const undo = previousHere()
-  if (!initial) {
-    return <p className="text-sm">{word('openFirst')}</p>
-  }
-  const scope = filter === 'project' ? initial.scope : filter === 'all' ? '*' : '@'
+  const { state, focus, labels, undo } = target.info
+  const scope =
+    filter === 'single'
+      ? windowScope(target)
+      : filter === 'project'
+        ? state.scope
+        : filter === 'all'
+          ? '*'
+          : '@'
   const visible = book.filter((p) => p.scope === scope)
-  async function run(action: () => Promise<void> | void, close = true) {
+  async function run(
+    action: () => Promise<void> | void,
+    result: 'applied' | 'saved' | 'deleted' = 'applied'
+  ) {
     if (lock.busy()) {
-      return
-    }
-    if (captureLayout()?.scope !== initial?.scope) {
-      setError(word('changedLayout'))
       return
     }
     lock.change(true)
     setBusy(true)
     setError('')
+    setStatus('')
     setRemove('')
     try {
       await action()
-      if (close) {
-        done(true)
-        toast.success(word('applied'))
-      } else {
-        setBook(presets())
+      setBook(presets())
+      if (result === 'saved') {
         setName('')
+      }
+      setStatus(word(result))
+      if (result === 'applied') {
+        refresh()
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : word('layoutFailed'))
+    } finally {
+      lock.change(false)
+      setBusy(false)
     }
-    lock.change(false)
-    setBusy(false)
   }
   function swap(other: string) {
-    const active = captureLayout()?.shape
-    if (!active || !focus || !groupIds(active.tree).includes(focus)) {
+    const active = state.shape
+    if (!focus || !groupIds(active.tree).includes(focus)) {
       throw new Error(word('paneChanged'))
     }
     const before = groupIds(active.tree)
     const after = before.map((key) => (key === focus ? other : key === other ? focus : key))
-    return applyHere(
+    return applyAt(
+      target,
       {
         tree: rebind(active.tree, after),
         tabs: after.map((key) => active.tabs[before.indexOf(key)]!)
@@ -104,46 +109,44 @@ function Layouts({
     )
   }
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-3 border-t pt-3">
       <div className="flex flex-wrap gap-1">
         {options.map(([value, Icon]) => (
           <Button
             key={value}
             variant="outline"
             size="sm"
-            onClick={() => void run(() => applyHere(shapeFor(value), true))}
+            onClick={() => void run(() => applyAt(target, shapeFor(value), true))}
           >
             <Icon />
             {word(value)}
           </Button>
         ))}
       </div>
-      {focus && groups && groups.length > 1 && (
+      {focus && labels.length > 1 && (
         <div className="flex flex-wrap items-center gap-1">
           <span className="text-xs text-muted-foreground">{word('swap')}</span>
-          {groups
-            .filter((g) => g.id !== focus)
-            .map((g) => {
-              const t = tabs?.find((tab) => tab.id === g.activeTabId)
-              return (
-                <Button
-                  key={g.id}
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void run(() => swap(g.id))}
-                >
-                  <ArrowLeftRight />
-                  <span className="max-w-36 truncate">
-                    {t?.customLabel || t?.label || word('empty')}
-                  </span>
-                </Button>
-              )
-            })}
+          {groupIds(state.shape.tree).map((id, i) =>
+            id === focus ? null : (
+              <Button
+                key={id}
+                size="sm"
+                variant="secondary"
+                onClick={() => void run(() => swap(id))}
+              >
+                <ArrowLeftRight />
+                <span className="max-w-36 truncate">
+                  {i + 1} · {labels[i] || word('empty')}
+                </span>
+              </Button>
+            )
+          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2 border-t pt-3">
         {(
           [
+            ['single', word('singleWindow')],
             ['project', word('project')],
             ['template', word('template')],
             ['all', word('all')]
@@ -156,6 +159,8 @@ function Layouts({
             aria-pressed={filter === v}
             onClick={() => {
               setFilter(v)
+              setStatus('')
+              setError('')
               setRemove('')
             }}
           >
@@ -164,11 +169,13 @@ function Layouts({
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        {filter === 'template'
-          ? word('templateHelp')
-          : filter === 'project'
-            ? word('projectHelp')
-            : word('allHelp')}
+        {filter === 'single'
+          ? word('singleHelp')
+          : filter === 'template'
+            ? word('templateHelp')
+            : filter === 'project'
+              ? word('projectHelp')
+              : word('allHelp')}
       </p>
       <div className="flex gap-2">
         <Input
@@ -180,7 +187,7 @@ function Layouts({
         />
         <Button
           disabled={!name.trim()}
-          onClick={() => void run(() => savePreset(name.trim(), scope), false)}
+          onClick={() => void run(() => savePreset(name.trim(), scope, target), 'saved')}
         >
           {word('save')}
         </Button>
@@ -192,7 +199,7 @@ function Layouts({
               <Button
                 variant="ghost"
                 className="min-w-0 flex-1 justify-start"
-                onClick={() => void run(() => applyPreset(p))}
+                onClick={() => void run(() => applyPreset(p, target))}
               >
                 <span className="truncate">{p.name}</span>
                 <span className="ml-auto text-xs text-muted-foreground">
@@ -204,7 +211,7 @@ function Layouts({
                 <Button
                   size="sm"
                   variant="destructive"
-                  onClick={() => void run(() => deletePreset(p), false)}
+                  onClick={() => void run(() => deletePreset(p), 'deleted')}
                 >
                   {word('deleteConfirm')}
                 </Button>
@@ -232,7 +239,7 @@ function Layouts({
           variant="ghost"
           size="sm"
           disabled={!undo}
-          onClick={() => undo && void run(() => applyHere(undo, false))}
+          onClick={() => undo && void run(() => applyAt(target, undo, false))}
         >
           <Undo2 />
           {word('undo')}
@@ -245,9 +252,33 @@ function Layouts({
         >
           {word('undoAll')}
         </Button>
-        {busy && <span className="text-xs text-muted-foreground">{desktopCopy('adjusting')}</span>}
+        {status && (
+          <span role="status" className="ml-auto text-xs text-muted-foreground">
+            {status}
+          </span>
+        )}
       </div>
-    </fieldset>
+    </div>
+  )
+}
+function Layouts({ lock }: { lock: ReturnType<typeof panelLock> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <LayoutTargets
+        busy={busy}
+        render={(target, refresh) => (
+          <LayoutEditor
+            key={JSON.stringify([target.win.key, target.info.state.scope])}
+            target={target}
+            lock={lock}
+            setBusy={setBusy}
+            refresh={refresh}
+          />
+        )}
+      />
+      {busy && <span className="text-xs text-muted-foreground">{desktopCopy('adjusting')}</span>}
+    </>
   )
 }
 export function openLayouts() {
@@ -255,7 +286,7 @@ export function openLayouts() {
   return requestDeskPanel<boolean>(
     desktopCopy('layoutsTitle'),
     desktopCopy('layoutHelp'),
-    (done) => <Layouts lock={lock} done={done} />,
+    () => <Layouts lock={lock} />,
     { busy: lock.busy }
   )
 }

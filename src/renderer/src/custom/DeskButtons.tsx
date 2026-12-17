@@ -1,3 +1,6 @@
+import { isSingleWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useDeskCopy } from '@/custom/desktop-copy'
 import { openDeskMap, openDeskLayouts, deskReturn } from '@/custom/desk-actions'
 import { Laptop, Network, Undo2, PanelsTopLeft, Monitor } from 'lucide-react'
@@ -73,4 +76,40 @@ function Controls() {
 }
 export function DeskButtons() {
   return isWindowsDesktopClient() ? <Controls /> : null
+}
+
+export function DeskHeaderActions() {
+  const word = useDeskCopy()
+  const back = useOrigin()
+  if (!isWindowsDesktopClient() || !isSingleWorkspaceWindow()) {
+    return null
+  }
+  const buttons = [
+    { icon: Monitor, text: word('overviewTitle'), action: openDeskMap },
+    { icon: PanelsTopLeft, text: word('layoutsTitle'), action: openDeskLayouts }
+  ]
+  if (back) {
+    buttons.push({ icon: Undo2, text: word('back'), action: deskReturn })
+  }
+  return (
+    <>
+      {buttons.map(({ icon: Icon, text, action }) => (
+        <Tooltip key={text}>
+          <TooltipTrigger asChild>
+            <button
+              className="sidebar-toggle"
+              aria-label={text}
+              onClick={action}
+              {...keepPaneFocusPressProps}
+            >
+              <Icon className="size-4" aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {text}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </>
+  )
 }

@@ -1,3 +1,4 @@
+import { deskProject, visibleLayout } from './desk-workspace'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -11,7 +12,14 @@ import {
 import { waitForEmptyGroupCreated } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import type { DeskLayout, DeskQuery } from '../../../shared/window-ownership/desktop-tools'
 import { assignSlots, validShape, groupIds, rebind } from './layout-model'
-import { shownLayout, arrange, applying, shapeOf, rememberShape } from './window-arrangement'
+import {
+  shownLayout,
+  arrange,
+  applying,
+  shapeOf,
+  rememberShape,
+  lastShape
+} from './window-arrangement'
 
 export function captureLayout(): DeskLayout | null {
   const state = useAppStore.getState()
@@ -19,7 +27,7 @@ export function captureLayout(): DeskLayout | null {
   if (!id || state.activeView !== 'terminal') {
     return null
   }
-  const tree = state.layoutByWorktree[id]
+  const tree = visibleLayout(id)
   const host =
     getResolvedExecutionHostIdForWorktree(state, id) ?? state.activeWorkspaceExecutionHostId
   if (!host || !tree) {
@@ -195,7 +203,23 @@ async function reconcileGroups(id: string, request: Restore) {
 export async function layoutQuery(q: Extract<DeskQuery, { kind: 'layout' | 'restore' }>) {
   const active = captureLayout()
   if (q.kind === 'layout') {
-    return active ?? false
+    const state = useAppStore.getState()
+    const id = state.activeWorktreeId
+    if (!active || !id || applying.has(id)) {
+      return false
+    }
+    const groups = state.groupsByWorktree[id] ?? []
+    return {
+      state: active,
+      project: deskProject(id),
+      focus: state.activeGroupIdByWorktree[id] ?? groups[0]?.id ?? null,
+      undo: lastShape(id),
+      labels: groupIds(active.shape.tree).map((key) => {
+        const selected = groups.find((g) => g.id === key)?.activeTabId
+        const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === selected)
+        return tab?.customLabel || tab?.generatedLabel || tab?.label || ''
+      })
+    }
   }
   const id = useAppStore.getState().activeWorktreeId
   if (

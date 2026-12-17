@@ -48,13 +48,20 @@ export type DeskView = {
 }
 export type DeskShape = { tree: TabGroupLayoutNode; tabs: string[][] }
 export type DeskLayout = { scope: string; shape: DeskShape }
+export type DeskLayoutInfo = {
+  state: DeskLayout
+  project: string
+  focus: string | null
+  labels: string[]
+  undo?: DeskShape
+}
 export type DeskQuery =
   | { kind: 'layout' }
   | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
   | { kind: 'move'; location: DeskLocation; destination: string }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
-export type DeskAnswer = boolean | DeskView | DeskLayout
+export type DeskAnswer = boolean | DeskView | DeskLayoutInfo
 export type DeskMessage =
   | { id: string; query: DeskQuery; expiresAt: number }
   | { id: string; answer: DeskAnswer }

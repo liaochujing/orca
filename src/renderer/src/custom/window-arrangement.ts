@@ -1,3 +1,4 @@
+import { visibleLayout } from './desk-workspace'
 import { useEffect, useSyncExternalStore } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -56,7 +57,7 @@ export function shownLayout(id: string, actual: Tree) {
     : actual
 }
 export function arrange(id: string, tree: Tree) {
-  const actual = useAppStore.getState().layoutByWorktree[id]
+  const actual = visibleLayout(id)
   if (!actual || !sameIds(tree, actual) || !isTree(tree)) {
     throw new Error('工作区布局已改变，请重试')
   }
@@ -75,7 +76,7 @@ export function resizeArrangement(id: string, path: string, ratio: number) {
   if (!isWindowsDesktopClient()) {
     return false
   }
-  const actual = useAppStore.getState().layoutByWorktree[id]
+  const actual = visibleLayout(id)
   if (!actual) {
     return false
   }
@@ -105,7 +106,7 @@ export function lastShape(id: string) {
 }
 export function rememberShape(id: string, shape: DeskShape) {
   history.set(id, shape)
-  const actual = useAppStore.getState().layoutByWorktree[id]
+  const actual = visibleLayout(id)
   if (actual) {
     previous.set(id, shapeOf(id, shownLayout(id, actual)))
   }

@@ -147,17 +147,31 @@ const entries = {
   rows: ['上下', 'Rows'],
   three: ['左一右二', 'Main and stack'],
   grid: ['四宫格', 'Grid'],
-  project: ['当前项目', 'This project'],
+  project: ['同项目多窗', 'Same workspace'],
+  singleWindow: ['所选窗口', 'Selected window'],
+  singleHelp: [
+    '保存所选项目在这个窗口的分屏、比例和标签分组。应用时只改所选窗口。',
+    'Save the splits, proportions and groups for this workspace. Apply to the selected window only.'
+  ],
+  targetWindow: ['要调整的窗口', 'Window to edit'],
+  refresh: ['刷新', 'Refresh'],
+  screen: ['屏幕', 'Screen'],
+  saved: ['已保存', 'Saved'],
+  deleted: ['已删除', 'Deleted'],
+  pickReady: ['请选择一个已打开项目的窗口。', 'Select a window with an open workspace.'],
   template: ['通用模板', 'Templates'],
-  all: ['所有项目', 'All projects'],
+  all: ['多屏组合', 'All windows'],
   openFirst: ['请先打开项目或文件夹工作区。', 'Open a project or folder first.'],
-  changedLayout: ['当前工作区已变化，请重新打开布局面板', 'Workspace changed. Reopen Layouts.'],
+  changedLayout: [
+    '目标窗口的项目或分屏已变化，请刷新后重试',
+    'Target changed. Refresh the window list.'
+  ],
   applied: ['已应用布局', 'Layout applied'],
   layoutFailed: ['布局操作失败，请重试', 'Layout failed. Try again.'],
   paneChanged: ['分屏已变更', 'Pane changed'],
   swap: ['当前分屏交换到', 'Swap active pane with'],
   templateHelp: [
-    '只保存当前窗口的分屏结构和比例，其他项目也能用。',
+    '只保存所选窗口的分屏结构和比例，其他项目也能用。',
     'Reuse this window’s split structure and proportions across projects.'
   ],
   projectHelp: [
@@ -169,7 +183,7 @@ const entries = {
     'Save all visible workspaces and their arrangements. Reopen the matching projects and windows before applying.'
   ],
   name: ['方案名称', 'Layout name'],
-  save: ['保存当前布局', 'Save layout'],
+  save: ['保存布局', 'Save layout'],
   delete: ['删除', 'Delete'],
   deleteConfirm: ['确认删除', 'Confirm deletion'],
   undo: ['撤销分屏调整', 'Undo split change'],
@@ -178,8 +192,8 @@ const entries = {
   layoutsTitle: ['窗口与分屏布局', 'Window and pane layouts'],
   layoutMenu: ['窗口与分屏布局…', 'Window and pane layouts…'],
   layoutHelp: [
-    '点选即可应用。分屏变少时标签会合并，新增分屏优先复用现有标签。',
-    'Select to apply. Fewer panes merge tabs. New panes reuse available tabs.'
+    '先选窗口，再点分屏样式。调整后可以直接保存，减少分屏会合并标签。',
+    'Select a window, then a split. Save the result here. Fewer panes merge tabs.'
   ],
   invalidBook: ['无法读取已保存布局', 'Could not read layouts'],
   busyWindow: ['有窗口未响应，稍后重试', 'Window unavailable. Try again later.'],
@@ -196,8 +210,8 @@ const entries = {
   ],
   targetWorkspace: ['请先打开目标工作区', 'Open the destination workspace first'],
   incomplete: [
-    '调整未完成，请检查分屏或尝试撤销',
-    'Layout incomplete. Check the panes or try Undo.'
+    '调整未确认，目标窗口可能已切换项目或分屏。请刷新后核对。',
+    'Layout not confirmed. Refresh to check the target workspace and splits.'
   ],
   sidebar: ['点击展开侧边栏', 'Show sidebar'],
   auto: ['自动', 'Auto'],
