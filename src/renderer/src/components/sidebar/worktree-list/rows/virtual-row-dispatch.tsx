@@ -37,6 +37,11 @@ import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  hideMergedHeader,
+  mergedProjectForItemAt,
+  mergedProjectHeaderAt
+} from '@/custom/merged-project-rows'
 
 export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
@@ -69,6 +74,8 @@ export type WorktreeVirtualRowContext = {
   onWorkspaceStatusDragOver: (event: React.DragEvent, status: WorkspaceStatus) => void
   onWorkspaceStatusDragLeave: (event: React.DragEvent) => void
   onWorkspaceStatusDrop: (event: React.DragEvent, status: WorkspaceStatus) => void
+  /** Custom: single-workspace projects draw as one row (custom/merged-project-rows). */
+  mergeSingleProjects?: boolean
 }
 
 function renderHostHeaderVirtualRow(
@@ -137,12 +144,19 @@ export function renderWorktreeVirtualRow(
   }
 
   if (row.type === 'header') {
-    return renderWorktreeSectionHeaderRow(
+    const merged =
+      mergedProjectHeaderAt(
+        ctx.renderRows,
+        vItem.index,
+        ctx.groupBy,
+        ctx.mergeSingleProjects === true
+      ) !== null
+    const header = renderWorktreeSectionHeaderRow(
       {
         ctx: ctx.header,
         row,
         vItem,
-        isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
+        isActiveStickyHeader: !merged && ctx.activeStickyRef.current.groupIndex === vItem.index,
         hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
         stickyPush: ctx.activeStickyRef.current.groupPush,
         hasHeaderTopSpacing: shouldUseHeaderTopSpacing({
@@ -155,6 +169,7 @@ export function renderWorktreeVirtualRow(
       },
       t
     )
+    return merged ? hideMergedHeader(header) : header
   }
 
   if (row.type === 'imported-worktrees-card') {
@@ -275,12 +290,25 @@ export function renderWorktreeVirtualRow(
                 ctx.item,
                 row,
                 frame,
-                activeFamily && frame.root === vItem.index
+                activeFamily && frame.root === vItem.index,
+                mergedItemProject(ctx, vItem.index)
               )}
         </div>
       </div>
     </div>
   )
+}
+
+function mergedItemProject(ctx: WorktreeVirtualRowContext, index: number) {
+  const header = mergedProjectForItemAt(
+    ctx.renderRows,
+    index,
+    ctx.groupBy,
+    ctx.mergeSingleProjects === true
+  )
+  return header
+    ? { header, projectGroups: ctx.header.projectGroups, actions: ctx.header.projectActions }
+    : undefined
 }
 
 /** Paint one continuous backdrop per visible active family so virtual row boundaries never show seams. */

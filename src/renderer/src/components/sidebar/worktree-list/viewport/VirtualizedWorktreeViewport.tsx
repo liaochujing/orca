@@ -40,6 +40,7 @@ import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { useSidebarPref } from '@/custom/sidebar-prefs'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
@@ -87,6 +88,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const newCardStyle = cardStyle !== 'classic'
   const newCardStyleV2 = cardStyle === 'v2'
   const projectActions = useRepoHeaderProjectActions(props, settings)
+  const mergeSingleProjects = useSidebarPref('mergeSingleProjects')
 
   const reveal = useSidebarRevealHighlight()
   const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
@@ -321,7 +323,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
-  const rowContext = buildWorktreeVirtualRowContext({
+  const builtRowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
@@ -354,6 +356,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     onRowClickCapture: handleWorktreeRowClickCapture,
     onRowPointerDown: handleWorktreeRowPointerDown
   })
+  const rowContext = { ...builtRowContext, mergeSingleProjects }
 
   return (
     <div

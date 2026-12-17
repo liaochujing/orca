@@ -18,6 +18,7 @@ import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-s
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 import { AgentModelProperty } from './worktree-card-option-items'
+import { SidebarPrefRows } from '@/custom/SidebarPrefRows'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
@@ -167,6 +168,7 @@ export function WorktreeCardDisplayMenuItem({
           <PropertyRow id="inline-agents" label={label} />
           <AgentModelProperty>{t('sidebar.cardDisplay.model', 'Model')}</AgentModelProperty>
         </Section>
+        <SidebarPrefRows />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger inset className="mt-2">
             {t('sidebar.cardDisplay.more', 'More')}

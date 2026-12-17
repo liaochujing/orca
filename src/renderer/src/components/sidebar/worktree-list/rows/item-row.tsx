@@ -21,6 +21,11 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
+import {
+  MERGED_PROJECT_INDENT_PULLBACK,
+  MergedProjectActions,
+  type MergedProject
+} from '@/custom/merged-project-rows'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
@@ -66,9 +71,13 @@ export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
   frame: LineageRowFrame,
-  forceActiveSurface = false
+  forceActiveSurface = false,
+  merged?: MergedProject
 ): React.JSX.Element {
-  const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
+  const { left: surfaceInset, right } = frame
+  const cardContentIndent = merged
+    ? Math.max(0, frame.contentIndent - MERGED_PROJECT_INDENT_PULLBACK)
+    : frame.contentIndent
   const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
   const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
@@ -112,9 +121,11 @@ export function renderWorktreeItemRow(
       data-worktree-drag-id={worktreeDragGroupKey ? itemRow.worktree.id : undefined}
       data-worktree-drag-group-key={worktreeDragGroupKey}
       data-worktree-drag-group-index={ctx.groupIndexByRowKey.get(itemRow.rowKey)}
+      data-merged-project-row={merged ? '' : undefined}
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
+        merged && 'group/merged',
         ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
           // Why: the fixed drag preview is the affordance; a translucent source row would bleed through sticky headers/footers.
           'pointer-events-none opacity-0'
@@ -160,7 +171,7 @@ export function renderWorktreeItemRow(
         onContextMenuSelect={ctx.onContextMenuSelect}
         onCardDragStart={ctx.onCardDragStart}
         onCardDragEnd={ctx.onCardDragEnd}
-        hideRepoBadge={ctx.groupBy === 'repo' && !itemRow.showProjectName}
+        hideRepoBadge={!merged && ctx.groupBy === 'repo' && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}
@@ -175,6 +186,7 @@ export function renderWorktreeItemRow(
           itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
         }
       />
+      {merged ? <MergedProjectActions merged={merged} /> : null}
     </div>
   )
 }
