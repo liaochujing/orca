@@ -41,7 +41,6 @@ const entries = {
   empty: ['空白分屏', 'Empty pane'],
   untitled: ['未命名标签', 'Untitled tab'],
   terminal: ['终端', 'Terminal'],
-  currentWindow: ['当前窗口', 'This window'],
   mainWindow: ['主窗口', 'Main window'],
   moved: ['标签已移动', 'Tab moved'],
   checkMove: [
@@ -197,7 +196,6 @@ const entries = {
   ],
   invalidBook: ['无法读取已保存布局', 'Could not read layouts'],
   busyWindow: ['有窗口未响应，稍后重试', 'Window unavailable. Try again later.'],
-  noWorkspace: ['没有可保存的工作区', 'No workspace to save'],
   duplicate: ['同名方案已存在，请更换名称', 'Layout already exists. Choose another name.'],
   limit: ['已保存 48 套，请先移除不需要的方案', 'Remove a layout before saving more than 48.'],
   missing: [
@@ -208,7 +206,6 @@ const entries = {
     '部分调整未确认。请检查各窗口，可尝试撤销，终端不会被关闭。',
     'Some changes are unconfirmed. Check each window or try Undo.'
   ],
-  targetWorkspace: ['请先打开目标工作区', 'Open the destination workspace first'],
   incomplete: [
     '调整未确认，目标窗口可能已切换项目或分屏。请刷新后核对。',
     'Layout not confirmed. Refresh to check the target workspace and splits.'

@@ -107,6 +107,7 @@ export function SessionList({
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          autoFocus
           aria-label={word('findSession')}
           className="pl-9"
           placeholder={word('findSession')}
