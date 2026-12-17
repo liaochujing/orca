@@ -15,6 +15,11 @@ function resolvePlatformInfo(): PlatformInfo {
       (process as NodeJS.Process & { getSystemVersion?: () => string }).getSystemVersion?.() ?? '',
     arch: process.arch,
     shell: process.env.SHELL?.trim() || process.env.ComSpec?.trim() || '',
+    ...(process.argv.includes('--orca-desktop-lite')
+      ? { desktopLite: true }
+      : process.argv.includes('--orca-desktop-full')
+        ? { desktopLite: false }
+        : {}),
     displayServer: getLinuxDisplayServer(),
     windowMaterial: parseWindowMaterialArgument(process.argv)
   })

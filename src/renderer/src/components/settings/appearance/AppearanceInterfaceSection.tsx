@@ -4,6 +4,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
+import { getDesktopLiteEntries } from '@/custom/desktop-lite-search'
+import { DesktopLiteSetting } from '@/custom/DesktopLiteSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
@@ -110,6 +112,7 @@ export function AppearanceInterfaceSection({
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
+    ...getDesktopLiteEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
@@ -306,6 +309,8 @@ export function AppearanceInterfaceSection({
             enabled={settings.reduceVisualEffects === true}
             updateSettings={updateSettings}
           />
+
+          <DesktopLiteSetting settings={settings} updateSettings={updateSettings} />
 
           {supportsSystemTray ? (
             <SearchableSetting

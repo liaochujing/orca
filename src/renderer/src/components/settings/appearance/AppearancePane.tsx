@@ -34,6 +34,7 @@ import {
   getLeftSidebarAppearanceEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
+import { getDesktopLiteEntries } from '@/custom/desktop-lite-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import {
   getPluginIconThemeSearchEntry,
@@ -135,6 +136,7 @@ export function AppearancePane({
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
+    ...getDesktopLiteEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]

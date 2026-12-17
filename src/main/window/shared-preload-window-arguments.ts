@@ -1,3 +1,4 @@
+import { desktopLiteWindowArguments } from '../custom/desktop-lite'
 import {
   BACKEND_OWNER_ARGUMENT,
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
@@ -9,6 +10,7 @@ import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 export function sharedPreloadWindowArguments(): string[] {
   return [
     ...wslHostsWindowArguments(),
+    ...desktopLiteWindowArguments(),
     ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : [])
   ]
 }
