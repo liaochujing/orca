@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
-import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
 import { resolveWindowsPathAccess } from '../../windows/windows-path-access-host'
@@ -46,6 +46,30 @@ async function isPermittedLocalUncTarget(
   return roots.some((root) => isPathInsideOrEqual(root, resolvedTarget))
 }
 
+type LocalPathTargetKind =
+  | { ok: true; path: string; isFile: boolean }
+  | { ok: false; reason: 'not-absolute' | 'not-found' }
+
+/** {@link validateLocalPathTarget}, keeping whether the target is a file from its one stat. */
+async function validateLocalPathTargetKind(
+  pathValue: string,
+  pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean },
+  store?: RuntimeStore
+): Promise<LocalPathTargetKind> {
+  const normalizedPath = pathApi.normalize(pathValue)
+  if (!pathApi.isAbsolute(normalizedPath)) {
+    return { ok: false, reason: 'not-absolute' }
+  }
+  if (!(await isPermittedLocalUncTarget(normalizedPath, store))) {
+    return { ok: false, reason: 'not-found' }
+  }
+  const stats = await statWithoutArchiveLock(normalizedPath).catch(() => null)
+  if (!stats) {
+    return { ok: false, reason: 'not-found' }
+  }
+  return { ok: true, path: normalizedPath, isFile: stats.isFile() }
+}
+
 export async function validateLocalPathTarget(
   pathValue: string,
   // Injectable path rules allow checking Windows-only WSL UNC paths.
@@ -55,17 +79,8 @@ export async function validateLocalPathTarget(
   },
   store?: RuntimeStore
 ): Promise<{ ok: true; path: string } | { ok: false; reason: 'not-absolute' | 'not-found' }> {
-  const normalizedPath = pathApi.normalize(pathValue)
-  if (!pathApi.isAbsolute(normalizedPath)) {
-    return { ok: false, reason: 'not-absolute' }
-  }
-  if (!(await isPermittedLocalUncTarget(normalizedPath, store))) {
-    return { ok: false, reason: 'not-found' }
-  }
-  if (!(await pathExists(normalizedPath))) {
-    return { ok: false, reason: 'not-found' }
-  }
-  return { ok: true, path: normalizedPath }
+  const target = await validateLocalPathTargetKind(pathValue, pathApi, store)
+  return target.ok ? { ok: true, path: target.path } : target
 }
 
 // Route by path owner, never the focused server; missing ownership must fail.
@@ -81,33 +96,34 @@ export async function resolveOwnedPathTarget(
   ownerHostId: unknown,
   store?: RuntimeStore
 ): Promise<{ ok: true; path: string } | { ok: false; reason: ShellOpenLocalPathFailureReason }> {
+  const target = await resolveOwnedPathTargetKind(pathValue, ownerHostId, store)
+  return target.ok ? { ok: true, path: target.path } : target
+}
+
+/** {@link resolveOwnedPathTarget} plus whether the validated target is a file (one stat). */
+export async function resolveOwnedPathTargetKind(
+  pathValue: string,
+  ownerHostId: unknown,
+  store?: RuntimeStore
+): Promise<
+  | { ok: true; path: string; isFile: boolean }
+  | { ok: false; reason: ShellOpenLocalPathFailureReason }
+> {
   if (isLocallyOwned(ownerHostId)) {
-    return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, store)
+    return validateLocalPathTargetKind(pathValue, { normalize, isAbsolute }, store)
   }
   const access = await resolveWindowsPathAccess(ownerHostId)
   if (!access) {
     return { ok: false, reason: 'remote-runtime-unsupported' }
   }
   if (/^[A-Za-z]:[\\/]/.test(pathValue)) {
-    return validateLocalPathTarget(pathValue, win32, store)
+    return validateLocalPathTargetKind(pathValue, win32, store)
   }
   // Prefer direct native drive paths for `/mnt/<drive>/...` instead of a 9P round-trip through \\wsl.localhost.
   const windowsPath = toWindowsWslDrivePath(pathValue) ?? access.toWindows(pathValue)
   return windowsPath
-    ? validateLocalPathTarget(windowsPath, win32, store)
+    ? validateLocalPathTargetKind(windowsPath, win32, store)
     : { ok: false, reason: 'not-absolute' }
-}
-
-/** A validated WSL share path that is a file: editors open it as a file, not a folder workspace. */
-export async function isWslFileTarget(targetPath: string): Promise<boolean> {
-  if (!parseWslUncPath(targetPath)) {
-    return false
-  }
-  try {
-    return (await statWithoutArchiveLock(targetPath)).isFile()
-  } catch {
-    return false
-  }
 }
 
 /** The path of a `file:` URI on this computer; null for other schemes and remote hosts. */

@@ -34,9 +34,9 @@ import {
   type ListRuntimeEnvironments
 } from './shell-editor-ssh-host'
 import {
-  isWslFileTarget,
   localFileUriPath,
-  resolveOwnedPathTarget
+  resolveOwnedPathTarget,
+  resolveOwnedPathTargetKind
 } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
@@ -108,15 +108,14 @@ async function openInExternalEditor(
     }
   }
 
-  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, store)
+  const target = await resolveOwnedPathTargetKind(request.path, request.ownerHostId, store)
   if (!target.ok) {
     return target
   }
   try {
-    // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    const targetIsFile = await isWslFileTarget(target.path)
+    // VS Code and Cursor derive --remote wsl+<distro> from UNC paths; a file opens by its URI.
     await launchExternalEditor(
-      resolveExternalEditorLaunchSpec(command, target.path, { targetIsFile })
+      resolveExternalEditorLaunchSpec(command, target.path, { targetIsFile: target.isFile })
     )
     return { ok: true }
   } catch {
