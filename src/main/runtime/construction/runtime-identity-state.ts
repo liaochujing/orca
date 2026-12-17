@@ -1,3 +1,4 @@
+import { registerIdleIncarnationResolver } from '../../custom/idle-input-ledger'
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import type * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
@@ -239,6 +240,11 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   readonly intentionalPtyStops = new TerminalIntentionalStops((...s) => this.onPtyStopSettled(...s))
 
   readonly terminalRunFacts = new TerminalRunFactsRegister()
+
+  // Custom fork (UX-30): the idle ledger reads and extends facts only for a PTY's live process.
+  protected readonly idleIncarnationsRegistered = registerIdleIncarnationResolver(
+    (ptyId) => this.ptysById.get(ptyId)?.incarnationId
+  )
 
   noteTerminalSpawnCommit(commit: TerminalSpawnCommit, expectedSourceBinding?: unknown): void {
     this.terminalRunFacts.recordSpawnCommit(commit, expectedSourceBinding)

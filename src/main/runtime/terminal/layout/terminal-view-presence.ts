@@ -1,3 +1,4 @@
+import { readIdleInputFacts } from '../../../custom/idle-input-ledger'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import {
@@ -114,7 +115,8 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
       shownRemotely:
         this.getDriver(ptyId).kind === 'mobile' ||
         this.terminalViewSubscribers.isShownRemotely(ptyId),
-      lastInputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId)
+      lastInputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId),
+      ...readIdleInputFacts(ptyId)
     }
   }
 

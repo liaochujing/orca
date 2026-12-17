@@ -7,8 +7,6 @@ import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/
 import { parseRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { useAppStore } from '@/store/index'
-import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
-import { readLastTerminalInputAt } from '@/lib/terminal/input/terminal-input-activity-coalescing'
 import { getDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { getForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
@@ -27,6 +25,7 @@ import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floati
 import { locationOf } from './desk-navigation'
 import { deskProject } from './desk-workspace'
 import { deskDraftHeld, inputBoundary } from './idle-input'
+import { knownHostClear } from './idle-host-facts'
 import { idleStart, openedWithCommand } from './idle-state'
 import {
   isPaneSleepRecord,
@@ -47,6 +46,10 @@ export type Candidate = {
   agent?: string
   /** Opened to run a command; only an explicit batch may close it. */
   startup?: boolean
+  /** The host `/clear` this candidate was timed from; undefined until the host was asked. */
+  hostClear?: number | null
+  /** The terminal's pane key. */
+  scope?: string
 }
 
 function emptyDraft(scope: string) {
@@ -137,11 +140,13 @@ function terminal(tab: Tab) {
   }
   const scope = makePaneKey(id, leaf)
   const entry = state.agentStatusByPaneKey.get(scope)
-  const boundary = inputBoundary(scope)
-  const stamp = readLastTerminalInputAt(state.lastTerminalInputAtByPaneKey, scope)
-  const last = readKeyedTerminalInputAt({ [scope]: stamp }, scope)
+  // Typing is judged by the host, which sees every client's keystrokes and no pointer reports;
+  // this is the `/clear` it last reported, which only times the pane: checked() re-reads it and
+  // applies the filters that depend on it (terminalHasConversation) before anything is shown.
+  const hostClear = knownHostClear(pty)
+  // Another device may have cleared before this one first saw the tab: time from the later.
+  const boundary = typeof hostClear === 'number' ? Math.max(hostClear, tab.createdAt) : undefined
   if (
-    (last && (!boundary || last > boundary + 500)) ||
     // Only a slept pane; a running agent keeps a 'live' record for crash resume and may be idle.
     slept(state.sleepingAgentSessionsByPaneKey[scope]) ||
     !emptyDraft(scope) ||
@@ -157,16 +162,7 @@ function terminal(tab: Tab) {
       entry.orchestration ||
       entry.children?.length ||
       entry.subagents?.length ||
-      entry.executionHost === 'shared' ||
-      (!entry.sessionBoundary &&
-        (!boundary || (entry.evidenceObservedAt ?? entry.updatedAt) > boundary) &&
-        (entry.prompt || entry.lastAssistantMessage || entry.turnStartedAt)))
-  ) {
-    return null
-  }
-  if (
-    !boundary &&
-    (entry?.prompt || entry?.lastCompletedAssistantMessage || record.restoredFromSession)
+      entry.executionHost === 'shared')
   ) {
     return null
   }
@@ -176,6 +172,8 @@ function terminal(tab: Tab) {
   }
   return {
     boundary,
+    hostClear,
+    scope,
     version: entry?.updatedAt,
     pty,
     environment: remote?.environmentId ?? undefined,
@@ -183,6 +181,26 @@ function terminal(tab: Tab) {
     // A startup command can run inside the shell, where no process proof can see it.
     startup: openedWithCommand(record)
   }
+}
+
+/** A terminal's agent shows a conversation since the host's last `/clear` (or ever, without one). */
+export function terminalHasConversation(c: Candidate, clearedAt: number | null): boolean {
+  const state = useAppStore.getState()
+  const { worktreeId } = c.item.location
+  const record = state.tabsByWorktree[worktreeId]?.find((t) => t.id === c.entity)
+  const entry = c.scope ? state.agentStatusByPaneKey.get(c.scope) : undefined
+  if (
+    entry &&
+    !entry.sessionBoundary &&
+    (clearedAt === null || (entry.evidenceObservedAt ?? entry.updatedAt) > clearedAt) &&
+    (entry.prompt || entry.lastAssistantMessage || entry.turnStartedAt)
+  ) {
+    return true
+  }
+  return (
+    clearedAt === null &&
+    Boolean(entry?.prompt || entry?.lastCompletedAssistantMessage || record?.restoredFromSession)
+  )
 }
 
 export function candidate(tab: Tab, now = Date.now()): Candidate | null {
@@ -226,6 +244,8 @@ export function candidate(tab: Tab, now = Date.now()): Candidate | null {
   const pty = 'pty' in info && typeof info.pty === 'string' ? info.pty : undefined
   const agent = 'agent' in info && typeof info.agent === 'string' ? info.agent : undefined
   const startup = 'startup' in info && info.startup === true
+  const hostClear = 'hostClear' in info ? info.hostClear : undefined
+  const scope = 'scope' in info ? info.scope : undefined
   const knownGroup = state.groupsByWorktree[tab.worktreeId]?.find((g) => g.id === tab.groupId)
   // The floating panel shows its tabs over any project, so count them as on screen.
   const visible =
@@ -265,6 +285,8 @@ export function candidate(tab: Tab, now = Date.now()): Candidate | null {
     pty,
     environment: info.environment,
     agent,
-    startup
+    startup,
+    hostClear,
+    scope
   }
 }

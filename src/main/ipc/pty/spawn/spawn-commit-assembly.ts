@@ -1,3 +1,4 @@
+import { noteIdleResumedSpawn } from '../../../custom/idle-input-ledger'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnSizeSeed } from './spawn-options-assembly'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -150,6 +151,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
     if (result.incarnationId) {
+      if (state.args.resumeProviderSession) {
+        noteIdleResumedSpawn(result.id, result.incarnationId)
+      }
       runtime?.noteTerminalSpawnCommit?.(
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding
@@ -262,6 +266,9 @@ async function commitAdoptedAgentSession(
   )
   if (rejectedRegistration) {
     return rejectedRegistration
+  }
+  if (state.args.resumeProviderSession) {
+    noteIdleResumedSpawn(result.id, result.incarnationId)
   }
   runtime?.noteTerminalSpawnCommit?.(result, input.expectedSourceBinding)
   runtime?.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)

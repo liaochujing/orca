@@ -1,3 +1,4 @@
+import { confirmIdleClear, noteIdleWriteRefused } from '../../../custom/idle-input-ledger'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../provider/ownership-state'
@@ -57,6 +58,7 @@ export function writePtyFromRuntimeController(
   options?: { waitForSettlement: true }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
+    confirmIdleClear(ptyId, data)
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
       deps.runtime?.observeClaudeTerminalEvidence?.(ptyId, { kind: 'input', data })
       deps.runtime?.noteRuntimeTerminalInput?.(ptyId)
@@ -79,11 +81,14 @@ export function writePtyFromRuntimeController(
       const observe = (settlement: WriteSettlement): WriteSettlement => {
         if (settlement.outcome === 'accepted') {
           observeAcceptedInput()
+        } else {
+          noteIdleWriteRefused(ptyId)
         }
         return settlement
       }
       return isSettledWrite(result) ? observe(result) : result.then(observe)
     } catch {
+      noteIdleWriteRefused(ptyId)
       // A synchronous throw cannot prove the transport took nothing.
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
@@ -100,9 +105,12 @@ export function writePtyFromRuntimeController(
       const accepted = provider.write(ptyId, data) !== false
       if (accepted) {
         observeAcceptedInput()
+      } else {
+        noteIdleWriteRefused(ptyId)
       }
       return accepted
     } catch {
+      noteIdleWriteRefused(ptyId)
       return false
     }
   }

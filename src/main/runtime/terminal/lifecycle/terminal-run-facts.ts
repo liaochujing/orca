@@ -1,4 +1,9 @@
 import {
+  forgetIdleInput,
+  noteIdleInputRun,
+  noteIdleTypedInput
+} from '../../../custom/idle-input-ledger'
+import {
   spawnCommitBindingOrigin,
   type PtySpawnCommitOrigin
 } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
@@ -101,6 +106,15 @@ export class TerminalRunFactsRegister {
     const origin = spawnCommitBindingOrigin(commit, expectedSourceBinding)
     const sameProcess =
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
+    noteIdleInputRun(
+      commit.id,
+      incarnationId,
+      // A cold restore starts a process for a pane that had one: its history is not new.
+      !sameProcess && startedNewProcess(commit) && commit.coldRestore === undefined
+        ? 'started'
+        : 'attached',
+      pending?.incarnationId === incarnationId ? pending.firstInputAt : null
+    )
     if (!sameProcess) {
       this.lastInputAtByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
@@ -131,15 +145,24 @@ export class TerminalRunFactsRegister {
     if (inputKind === 'query-reply' || isUntypedTerminalInput(data)) {
       return
     }
+    if (inputKind === 'launch') {
+      // Launch commands run from the spawn itself; what Orca writes as launch input here is a
+      // startup prompt, a startup draft or a rescued resume command: the session is in use.
+      noteIdleTypedInput(ptyId, data, now)
+    }
     this.lastInputAtByPtyId.set(ptyId, now)
     const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
         if (!isTerminalPointerReportOnly(data)) {
+          noteIdleTypedInput(ptyId, data, now)
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
+      } else {
+        // A message Orca sent on someone's behalf (draft box, mailbox) uses the session too.
+        noteIdleTypedInput(ptyId, data, now)
       }
       for (const listener of this.inputListeners) {
         listener(ptyId, now)
@@ -260,6 +283,7 @@ export class TerminalRunFactsRegister {
   }
 
   delete(ptyId: string): void {
+    forgetIdleInput(ptyId)
     this.runsByPtyId.delete(ptyId)
     this.lastInputAtByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)

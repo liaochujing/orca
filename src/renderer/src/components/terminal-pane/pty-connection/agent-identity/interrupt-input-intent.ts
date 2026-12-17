@@ -1,4 +1,3 @@
-import { noteUntypedDeskInput, observeDeskTerminalInput } from '@/custom/idle-input'
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -151,8 +150,7 @@ export function installInterruptInputIntent(session: ConnectPanePtySession): voi
   }
   session.observeAcceptedTerminalInput = (
     data: string,
-    intent: AgentInterruptInputIntent | null = null,
-    fromUser = true
+    intent: AgentInterruptInputIntent | null = null
   ): void => {
     if (intent === 'ctrl-c' || data === '\x03') {
       markTerminalBracketedPasteInterrupted(session.pane.terminal)
@@ -160,13 +158,6 @@ export function installInterruptInputIntent(session: ConnectPanePtySession): voi
     // All delivered input meets here; submitting AskUserQuestion must infer an answer no hook will report.
     session.questionAnsweredInference.observeSentTerminalInput(data)
     if (!isPassiveTerminalInputReport(data)) {
-      // Idle sessions count typing only: a TUI's startup queries get automatic replies no one typed.
-      // Without xterm's user-input signal every byte reads as untyped, so count them all, as upstream does.
-      if (fromUser || session.userInputActivityDisposable === null) {
-        observeDeskTerminalInput(session.cacheKey, data)
-      } else {
-        noteUntypedDeskInput(session.cacheKey, data)
-      }
       dismissRetainedProgramResult(session.cacheKey, useAppStore.getState())
     }
   }

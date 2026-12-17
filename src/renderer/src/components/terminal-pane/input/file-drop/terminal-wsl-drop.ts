@@ -14,7 +14,6 @@ import type {
 } from './terminal-native-file-drop'
 import { getCurrentTerminalDropTransport } from './terminal-drop-target'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
-import { invalidateDeskLineForLeaf } from '@/custom/idle-input'
 export async function handleWslDrop(
   args: Parameters<typeof deliverNativeTerminalFileDrop>[0],
   insert: typeof pasteResolvedDropPaths
@@ -50,7 +49,6 @@ export async function handleWslDrop(
           toast.error(desktopCopy('dropChanged'))
         } else {
           recordTerminalUserInputForLeaf(tabId, pane.leafId)
-          invalidateDeskLineForLeaf(tabId, pane.leafId)
         }
         return true
       }

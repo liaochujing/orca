@@ -1,13 +1,7 @@
 import type { RuntimeTerminalListResultWithoutPreview } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import {
-  getRemoteRuntimeTerminalHandle,
-  getRemoteRuntimePtyEnvironmentId
-} from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { useAppStore } from '@/store/index'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { noInputSinceOpenOrClear } from './idle-state'
+import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 export async function attention({
   worktreeId,
   pty,
@@ -57,39 +51,4 @@ export async function attention({
     (t) => t.handle === handle && t.worktreeId === worktreeId && t.connected && !t.orphaned
   )
   return live.length === 1 ? live[0]?.attention : null
-}
-
-const receipts = new Map<string, { since: number; stamp: number }>()
-export async function rememberClearReceipt(scope: string, since: number): Promise<void> {
-  const pane = parsePaneKey(scope)
-  if (!pane) {
-    return
-  }
-  const state = useAppStore.getState()
-  const pty = state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
-  const worktreeId = Object.keys(state.tabsByWorktree).find((id) =>
-    state.tabsByWorktree[id]?.some((tab) => tab.id === pane.tabId)
-  )
-  if (!pty || !worktreeId) {
-    return
-  }
-  const proof = await attention({
-    pty,
-    worktreeId,
-    environment: getRemoteRuntimePtyEnvironmentId(pty) ?? undefined
-  })
-  if (typeof proof?.lastInputAt === 'number' && noInputSinceOpenOrClear(proof.lastInputAt, since)) {
-    const first = receipts.keys().next().value
-    if (first && receipts.size >= 512) {
-      receipts.delete(first)
-    }
-    if ((receipts.get(pty)?.since ?? 0) <= since) {
-      receipts.set(pty, { since, stamp: proof.lastInputAt })
-    }
-  }
-}
-
-export function matchesClearReceipt(pty: string, since: number, stamp: number | null) {
-  const receipt = receipts.get(pty)
-  return receipt?.since === since && receipt.stamp === stamp
 }

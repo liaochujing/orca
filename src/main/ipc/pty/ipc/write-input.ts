@@ -1,3 +1,4 @@
+import { confirmIdleClear, noteIdleWriteRefused } from '../../../custom/idle-input-ledger'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
@@ -223,6 +224,11 @@ export function createPtyWriteInput(deps: {
     verify = false
   ): boolean | Promise<boolean> => {
     const observe = (accepted: boolean): boolean => {
+      if (accepted) {
+        confirmIdleClear(args.id, args.data)
+      } else {
+        noteIdleWriteRefused(args.id)
+      }
       if (
         accepted &&
         args.inputKind === 'driving' &&

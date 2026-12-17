@@ -1,6 +1,9 @@
-import { attention, matchesClearReceipt } from './idle-attention'
+import { attention } from './idle-attention'
+import { hostInputFacts, hostSaysUntouched, rememberHostClear } from './idle-host-facts'
 import { closeEmptyChat, confirmChat } from './idle-chat'
 import { useAppStore } from '@/store/index'
+import { readLastTerminalInputAt } from '@/lib/terminal/input/terminal-input-activity-coalescing'
+import { readKeyedTerminalInputAt } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -13,15 +16,19 @@ import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../..
 import type { RuntimeMobileSessionTabCloseResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { IdleSession } from '../../../shared/window-ownership/desktop-tools'
 import { desktopLiteAvailable } from './desktop-lite'
-import { candidate, type Candidate } from './idle-candidates'
-import { noInputSinceOpenOrClear, processAllowsClose } from './idle-state'
+import { candidate, terminalHasConversation, type Candidate } from './idle-candidates'
+import { processAllowsClose } from './idle-state'
 import { deskPanelOpen } from './DeskPanel'
 
 const closing = new Set<string>()
-function current(item: IdleSession) {
+function rebuild(item: IdleSession) {
   const { worktreeId, tabId } = item.location
   const tab = useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
-  const latest = tab && candidate(tab)
+  return (tab && candidate(tab)) || null
+}
+
+function current(item: IdleSession) {
+  const latest = rebuild(item)
   return latest?.item.identity === item.identity ? latest : null
 }
 
@@ -38,18 +45,25 @@ async function checked(c: Candidate, automatic: boolean): Promise<IdleSession | 
     return null
   }
   const proof = await attention({ ...c, pty, worktreeId: item.location.worktreeId })
+  const facts = hostInputFacts(proof)
+  if (!proof || typeof proof.shownRemotely !== 'boolean' || !facts) {
+    return null
+  }
+  // The pane was timed from the `/clear` the list knew; a first or different answer re-times it.
+  const fresh = rememberHostClear(pty, facts) ? rebuild(item) : c
   if (
-    !proof ||
-    typeof proof.shownRemotely !== 'boolean' ||
-    !noInputSinceOpenOrClear(proof.lastInputAt, item.reset ? item.since : undefined) ||
-    (item.reset && !matchesClearReceipt(pty, item.since, proof.lastInputAt))
+    !fresh ||
+    fresh.pty !== pty ||
+    fresh.hostClear !== facts.clearedAt ||
+    !hostSaysUntouched(facts) ||
+    terminalHasConversation(fresh, facts.clearedAt)
   ) {
     return null
   }
   if (proof.shownRemotely) {
-    return automatic ? null : { ...item, guarded: true }
+    return automatic ? null : { ...fresh.item, guarded: true }
   }
-  return item
+  return fresh.item
 }
 
 function candidates() {
@@ -88,6 +102,19 @@ export async function idleSessions(): Promise<IdleSession[]> {
   return items
 }
 
+// Any input this window saw (pointer included) while a close is being checked calls it off.
+function localInputAt(c: Candidate): number | undefined {
+  if (!c.scope) {
+    return undefined
+  }
+  // Keystroke stamps live in the keyed input store, plus any stamps still pending the old map.
+  const stored = readLastTerminalInputAt(
+    useAppStore.getState().lastTerminalInputAtByPaneKey,
+    c.scope
+  )
+  return readKeyedTerminalInputAt({ [c.scope]: stored }, c.scope)
+}
+
 async function safeProcess(c: Candidate, automatic: boolean) {
   if (!c.pty) {
     return false
@@ -111,6 +138,7 @@ export async function closeIdle(
     return false
   }
   closing.add(item.identity)
+  const inputBefore = localInputAt(original)
   try {
     const { environment, pty } = original
     if (pty) {
@@ -137,6 +165,7 @@ export async function closeIdle(
       !verified ||
       verified.guarded ||
       !fresh ||
+      localInputAt(fresh) !== inputBefore ||
       !enabled() ||
       (automatic && (fresh.item.visible || deskPanelOpen())) ||
       (!item.visible && fresh.item.visible)

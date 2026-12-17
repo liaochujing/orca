@@ -1,4 +1,4 @@
-import { endDeskLine, holdDeskDraft, markDeskInput } from '@/custom/idle-input'
+import { holdDeskDraft } from '@/custom/idle-input'
 import { desktopCopy, useDeskCopy } from '@/custom/desktop-copy'
 import { useAppStore } from '@/store/index'
 import { panelLock } from '@/custom/desk-actions'
@@ -117,11 +117,8 @@ function Editor({
     setBusy(true)
     setError('')
     try {
-      // A sent /clear is judged by the terminal's own input path, which knows what was on the line.
+      // The host sees what reaches the PTY, a sent /clear included, and judges idleness from it.
       await deliver(target, text, submit)
-      if (submit) {
-        endDeskLine(scope)
-      }
       drafts.delete(target.pane.terminal)
       holdDeskDraft(scope, target.ptyId, '')
       finish(true)
@@ -144,7 +141,6 @@ function Editor({
           e.currentTarget.setSelectionRange(saved.start, saved.end)
         }}
         onChange={(e) => {
-          markDeskInput(scope)
           remember()
           setText(e.currentTarget.value)
         }}

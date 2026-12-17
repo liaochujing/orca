@@ -1,3 +1,4 @@
+import { noteIdleResumedSpawn } from '../../../custom/idle-input-ledger'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
@@ -41,6 +42,9 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   const { state } = input
   const { deps, args, result } = state
   const runtime = deps.runtime
+  if (args.resumeProviderSession) {
+    noteIdleResumedSpawn(result.id, result.incarnationId)
+  }
   runtime?.noteTerminalSpawnCommit?.(
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
