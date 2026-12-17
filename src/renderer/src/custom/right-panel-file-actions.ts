@@ -10,6 +10,7 @@ import {
 } from '@/lib/files/os-open/local-path-open-guard'
 import {
   getWindowsPathAccess,
+  isLoopbackWslRuntimeHost,
   isWindowsDesktopClient
 } from '@/lib/files/os-open/windows-path-access'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -82,12 +83,27 @@ function savedVsCode() {
   return apps.find((app) => app.id === 'vscode') ?? apps.find((app) => app.command === 'code')
 }
 
+/**
+ * A loopback pairing UX-2 confirms as this computer's WSL, owning the file itself: `fileOwnerOf`
+ * keeps a runtime owner only when the file sits on that server (`at === 'local'`), never a nested
+ * SSH host. Upstream's Open in still refuses these hosts; only this panel's entries accept them.
+ */
+function isOwnLoopbackWsl(owner: FileOwner): boolean {
+  return owner !== 'unresolved' && !getWindowsPathAccess(owner) && isLoopbackWslRuntimeHost(owner)
+}
+
 /** Whether VS Code on this computer can open the path, with the reason shown when it cannot. */
 export function vsCodeAvailability(
   owner: FileOwner,
   workspaceId: string | null,
   t: Translate
 ): { disabled: boolean; reason?: string; metadata?: string } {
+  if (isOwnLoopbackWsl(owner)) {
+    return {
+      disabled: false,
+      metadata: t('auto.components.sidebar.WorktreeOpenInMenu.wsl', 'WSL')
+    }
+  }
   const route = getRouteForLocalPathOpenOwner(owner)
   const entry: OpenInMenuEntry = {
     id: 'vscode',
@@ -130,12 +146,12 @@ export async function openInVsCode(
       workspaceId ? { workspaceId } : null
     )
   })
-  if (!capability.allowed || owner === 'unresolved') {
+  if ((!capability.allowed && !isOwnLoopbackWsl(owner)) || owner === 'unresolved') {
     showOpenFailureToast(
       {
         ok: false,
         reason:
-          capability.allowed || capability.reason === 'remote-runtime'
+          capability.allowed || capability.reason !== 'local-only-editor'
             ? 'remote-runtime-unsupported'
             : 'remote-editor-unsupported'
       },
@@ -144,7 +160,8 @@ export async function openInVsCode(
     )
     return
   }
-  const connectionId = capability.sshTargetId ?? route.connectionId
+  const connectionId =
+    (capability.allowed ? capability.sshTargetId : undefined) ?? route.connectionId
   const result = await window.api.shell.openInExternalEditor({
     path,
     ...(app ? { openInApplicationId: app.id } : { builtInEditorId: 'vscode' }),

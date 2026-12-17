@@ -24,7 +24,6 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -33,11 +32,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
-  getWorkspaceFileRevealOwner,
   revealInFileManager
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
 import {
@@ -120,17 +117,10 @@ export function FileExplorerRowContextMenu({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
-  const revealOwner = useAppStore((s) =>
-    getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
-      connectionId,
-      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
-    })
-  )
-  // The row's operation owner keeps a nested SSH host that the route-level owner above drops.
+  // The row's operation owner keeps a nested SSH host that a route-level owner drops.
   const operationOwner = useNodeOperationOwner(node.operationOwner, activeWorktreeId)
   const nodeOwner = fileOwnerOf(operationOwner)
-  const localOpenOwner = nodeOwner === 'unresolved' ? 'unresolved' : revealOwner
-  const revealBlocked = isRevealOrEditorOpenBlocked(localOpenOwner)
+  const revealBlocked = isRevealOrEditorOpenBlocked(nodeOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
   const writesBlocked =
     node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
@@ -274,15 +264,11 @@ export function FileExplorerRowContextMenu({
         workspaceId={activeWorktreeId}
       />
       <ContextMenuSeparator />
-      <OpenInContextSubmenu
-        path={node.path}
-        workspaceId={activeWorktreeId}
-        owner={localOpenOwner}
-      />
+      <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={nodeOwner} />
       {isClientLocalOwner(nodeOwner) ? null : (
         <ContextMenuItem
           disabled={revealBlocked}
-          onSelect={() => void revealInFileManager(node.path, localOpenOwner)}
+          onSelect={() => void revealInFileManager(node.path, nodeOwner)}
         >
           <ExternalLink />
           {getRevealInFileManagerLabel(t)}
