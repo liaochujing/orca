@@ -1,3 +1,4 @@
+import { isDesktopLite } from '../../../custom/desktop-lite'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 // Owns the host's CI-line watches apart from the chat host: they start once startup settles, so a
 // PR is watched whether or not any chat was opened.
@@ -47,7 +48,8 @@ export function startPRWatchRuntime(
   options: { admit?: boolean } = {}
 ): Promise<void> {
   admitted ||= options.admit === true
-  if (!admitted || isHostShuttingDown()) {
+  // Lite mode keeps this computer's chats off the background PR and CI reads; records stay for full mode.
+  if (!admitted || isHostShuttingDown() || isDesktopLite()) {
     return Promise.resolve()
   }
   admittedDeps = deps

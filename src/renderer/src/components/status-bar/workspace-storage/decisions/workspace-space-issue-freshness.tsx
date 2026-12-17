@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useEffect } from 'react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
@@ -38,15 +39,18 @@ export function WorkspaceSpaceIssueFreshness({
     }
     // Why: the separate Space window shows the main window's published issueCache, so the main window does the read.
     const isSpaceWindow = window.location.pathname.endsWith('/space.html')
-    return installWindowVisibilityInterval({
-      run: () =>
-        isSpaceWindow
-          ? void window.api.workspaceSpace
-              .requestIssueRefresh?.(worktreeId, executionHostId)
-              .catch(() => {})
-          : refreshLinkedIssueForWorktree(worktreeId, executionHostId),
-      intervalMs: 5 * 60_000
-    })
+    const run = (): void =>
+      isSpaceWindow
+        ? void window.api.workspaceSpace
+            .requestIssueRefresh?.(worktreeId, executionHostId)
+            .catch(() => {})
+        : refreshLinkedIssueForWorktree(worktreeId, executionHostId)
+    // Lite mode reads once per hover; fetchIssue still skips a fresh cache.
+    if (desktopLite) {
+      run()
+      return
+    }
+    return installWindowVisibilityInterval({ run, intervalMs: 5 * 60_000 })
   }, [issueCacheKey, worktreeId, executionHostId])
   return null
 }

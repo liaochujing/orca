@@ -117,6 +117,15 @@ export function useChecksDetailTimer({
         if (inFlightRef.current?.identity === requestIdentity) {
           return
         }
+        // Lite mode reads when the panel opens or on request, not each time the window returns.
+        if (
+          desktopLite &&
+          trigger === 'visibility' &&
+          !wakeNextReadRef.current &&
+          !forceNextFetchRef.current
+        ) {
+          return
+        }
         const now = Date.now()
         const nextAttemptAt = nextAttemptAtRef.current
         if (

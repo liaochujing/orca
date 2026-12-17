@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { canPublishMember } from './task-folder-review-session'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import {
@@ -126,6 +127,8 @@ function ReviewSummary({
     useState<ReadonlyMap<string, { review: HostedReviewInfo | null; failed: boolean }>>()
   const [refreshing, setRefreshing] = useState(false)
   const [generation, refresh] = useState(0)
+  // Lite mode reads these only once the popover opens.
+  const [requested, setRequested] = useState(!desktopLite)
   const loadReviews = useEffectEvent(async (force: boolean) => {
     const fetchHostedReview = useAppStore.getState().fetchHostedReviewForBranch
     return Promise.all(
@@ -145,6 +148,9 @@ function ReviewSummary({
   })
 
   useEffect(() => {
+    if (!requested) {
+      return
+    }
     let cancelled = false
     void loadReviews(generation > 0).then((rows) => {
       if (!cancelled) {
@@ -166,7 +172,7 @@ function ReviewSummary({
     return () => {
       cancelled = true
     }
-  }, [generation])
+  }, [generation, requested])
 
   const entries = targets.map((entry) => {
     const result = results?.get(entry.rootPath)
@@ -177,7 +183,7 @@ function ReviewSummary({
     }
   })
   const failed = entries.some((entry) => entry.failed)
-  const pending = !results || refreshing
+  const pending = requested && (!results || refreshing)
   const unavailable = t('components.integrations.statusUnavailable', 'Unavailable')
   const summary = t('sourceControl.multiRepo.prPopoverTitle', 'Pull requests')
   const presentReviews = entries
@@ -185,7 +191,7 @@ function ReviewSummary({
     .filter((review): review is HostedReviewInfo => review !== null && review.state !== 'closed')
   const rollupStatus = failed ? 'neutral' : aggregateCheckStatus(presentReviews)
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => open && setRequested(true)}>
       <PopoverTrigger asChild>
         <Button
           type="button"
