@@ -22,6 +22,13 @@ import {
   lastShape
 } from './window-arrangement'
 
+function activeWorkspace(id: string) {
+  const state = useAppStore.getState()
+  const host =
+    getResolvedExecutionHostIdForWorktree(state, id) ?? state.activeWorkspaceExecutionHostId
+  return host ? workspaceRefForRenderer(id, host) : null
+}
+
 export function captureLayout(): DeskLayout | null {
   const state = useAppStore.getState()
   const id = state.activeWorktreeId
@@ -29,12 +36,10 @@ export function captureLayout(): DeskLayout | null {
     return null
   }
   const tree = visibleLayout(id)
-  const host =
-    getResolvedExecutionHostIdForWorktree(state, id) ?? state.activeWorkspaceExecutionHostId
-  if (!host || !tree) {
+  const ref = activeWorkspace(id)
+  if (!ref || !tree) {
     return null
   }
-  const ref = workspaceRefForRenderer(id, host)
   const scope = JSON.stringify([ref.hostId, ref.workspaceKey])
   const shape = shapeOf(id, shownLayout(id, tree))
   const groups = state.groupsByWorktree[id] ?? []
@@ -211,10 +216,17 @@ export async function layoutQuery(q: Extract<DeskQuery, { kind: 'layout' | 'rest
     }
     const groups = state.groupsByWorktree[id] ?? []
     const palette = resolveSplitPaneAccentsByGroupId(active.shape.tree)
+    const focus = groups.find((g) => g.id === state.activeGroupIdByWorktree[id]) ?? groups[0]
+    const workspace = activeWorkspace(id)
+    if (!workspace) {
+      return false
+    }
     return {
       state: active,
       project: deskProject(id),
-      focus: state.activeGroupIdByWorktree[id] ?? groups[0]?.id ?? null,
+      workspace,
+      focus: focus?.id ?? null,
+      activeTab: focus?.activeTabId ?? null,
       undo: lastShape(id),
       panes: groups.map(({ id: key, activeTabId: selected }) => {
         const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === selected)

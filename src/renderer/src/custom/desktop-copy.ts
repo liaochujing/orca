@@ -153,6 +153,23 @@ const entries = {
     'Save the splits, proportions and groups for this workspace. Apply to the selected window only.'
   ],
   targetWindow: ['要调整的窗口', 'Window to edit'],
+  exchange: ['主副屏互换', 'Swap with main'],
+  exchanging: ['正在互换窗口…', 'Swapping windows…'],
+  exchanged: ['主副屏项目已互换', 'Workspaces swapped'],
+  exchangePick: ['先选要与主窗口互换的副窗口', 'Choose a secondary window to swap with main'],
+  exchangeBusy: ['主窗口正在操作，请稍后再试', 'The main window is busy. Try again shortly.'],
+  exchangeRefused: [
+    '无法单独收回这个窗口，请检查窗口归属和打开的项目。',
+    'This window cannot return on its own. Check its workspace and owner.'
+  ],
+  exchangePartial: [
+    '未能确认全部操作，请刷新后核对窗口和分屏。',
+    'Some changes are unconfirmed. Refresh to check the windows and panes.'
+  ],
+  exchangeFailed: [
+    '未能互换，已保留原副窗口。请刷新后重试。',
+    'Could not swap. The original secondary window was kept. Refresh and retry.'
+  ],
   refresh: ['刷新', 'Refresh'],
   screen: ['屏幕', 'Screen'],
   saved: ['已保存', 'Saved'],

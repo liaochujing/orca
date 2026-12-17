@@ -1,3 +1,4 @@
+import type { WindowWorkspaceRef } from './window-claims'
 import type { TabGroupLayoutNode } from '../workspace-layout/tab-groups/tab-types'
 import type { WindowBoundsRect } from './window-ownership-contracts'
 import type { ExecutionHostId } from '../execution-host/execution-host'
@@ -51,17 +52,27 @@ export type DeskLayout = { scope: string; shape: DeskShape }
 export type DeskLayoutInfo = {
   state: DeskLayout
   project: string
+  workspace: WindowWorkspaceRef
+  activeTab: string | null
   focus: string | null
   panes: { id: string; title: string; color?: string }[]
   undo?: DeskShape
 }
+export type ExchangeResult =
+  | 'exchanged'
+  | 'exchangeRefused'
+  | 'exchangePartial'
+  | 'exchangeFailed'
+  | 'exchangeBusy'
+  | 'changedLayout'
 export type DeskQuery =
+  | { kind: 'exchange'; sideKey: string; main: DeskLayout; side: DeskLayout }
   | { kind: 'layout' }
   | { kind: 'restore'; expected: DeskLayout; shape: DeskShape; win?: DeskWindow; template: boolean }
   | { kind: 'move'; location: DeskLocation; destination: string }
   | { kind: 'snapshot' }
   | { kind: 'visit'; location: DeskLocation; back: DeskLocation | null }
-export type DeskAnswer = boolean | DeskView | DeskLayoutInfo
+export type DeskAnswer = boolean | DeskView | DeskLayoutInfo | { exchange: ExchangeResult }
 export type DeskMessage =
   | { id: string; query: DeskQuery; expiresAt: number }
   | { id: string; answer: DeskAnswer }

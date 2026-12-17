@@ -7,8 +7,10 @@ import type {
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 export type { DeskWindow, DeskQuery } from '../../../shared/window-ownership/desktop-tools'
 const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | null) => void }>()
-async function executeDeskQuery(query: DeskQuery): Promise<DeskAnswer> {
+async function executeDeskQuery(query: DeskQuery, from = currentWindowKey()): Promise<DeskAnswer> {
   switch (query.kind) {
+    case 'exchange':
+      return (await import('./desk-exchange')).exchangeWindows(query, from)
     case 'move':
       return (await import('./desk-move')).moveFromHere(query)
     case 'layout':
@@ -31,7 +33,7 @@ export function listenDeskRequests() {
     if (!Number.isFinite(message.expiresAt) || message.expiresAt < Date.now()) {
       return
     }
-    void executeDeskQuery(message.query)
+    void executeDeskQuery(message.query, from)
       .catch(() => false)
       .then((answer) => window.api.ownership?.deskRoute?.(from, { id: message.id, answer }))
       .catch(() => {})

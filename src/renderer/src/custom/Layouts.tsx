@@ -232,6 +232,7 @@ function Layouts({ lock }: { lock: ReturnType<typeof panelLock> }) {
   return (
     <>
       <LayoutTargets
+        lock={lock}
         busy={busy}
         render={(target, refresh) => (
           <LayoutEditor
