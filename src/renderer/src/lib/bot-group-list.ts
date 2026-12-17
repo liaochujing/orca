@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // Every host's group list as a hook, apart from bot-group-catalog so tab bars can read it without the store.
 import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../shared/bots/bot-group'
@@ -66,7 +67,7 @@ export function readBotGroupsForOpen(
   hostId: ExecutionHostId,
   callerSignal?: AbortSignal
 ): Promise<readonly BotGroup[] | undefined> {
-  if (callerSignal?.aborted) {
+  if (desktopLite || callerSignal?.aborted) {
     return Promise.resolve(undefined)
   }
   const shared = readBotGroupsForOpenShared(hostId)
@@ -113,6 +114,9 @@ function readBotGroupsForOpenShared(
 let stopListening: (() => void) | null = null
 /** Keeps the group lists read and current while the listener is subscribed. */
 export function watchBotGroups(listener: () => void): () => void {
+  if (desktopLite) {
+    return () => {}
+  }
   if (watchers++ === 0) {
     stopListening = onBotsChanged(refresh, undefined, { kinds: ['groups', 'bot'] })
     void refreshBotGroups(true)

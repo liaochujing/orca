@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
 import type { Bot } from '../../../shared/bot-types'
 import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
@@ -196,6 +197,9 @@ function applyBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYouCounts):
  * shares one more read after it, so a burst of changes costs at most two.
  */
 export function refreshBotHost(hostId: ExecutionHostId): Promise<void> {
+  if (desktopLite) {
+    return Promise.resolve()
+  }
   const state = hostRefresh(hostId)
   if (!state.reading) {
     state.reading = readBotHost(hostId, state).finally(() => {

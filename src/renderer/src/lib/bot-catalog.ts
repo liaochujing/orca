@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
@@ -63,6 +64,9 @@ const NO_BOTS: readonly Bot[] = []
 let loaded = false
 
 function subscribe(listener: () => void): () => void {
+  if (desktopLite) {
+    return () => {}
+  }
   const unsubscribe = subscribeToBotChanges(listener)
   if (!loaded) {
     loaded = true

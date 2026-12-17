@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // Whether bots are on: the user's setting, unless their Orca Cloud team blocks them. Kept apart from the bot
 // catalog so workspace activation and the app rail can read it without importing the catalog (which imports them).
 import type { AppState } from '@/store/types'
@@ -10,6 +11,7 @@ export function selectBotsEnabled(
   state: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>
 ): boolean {
   return (
+    !desktopLite &&
     state.settings?.botsEnabled !== false &&
     !isOrcaCloudTeamFeatureBlocked(state.orcaProfileAuthStatus, ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   )

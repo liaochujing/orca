@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -111,7 +112,9 @@ export function registerBotDeepLinkIpcBridge(unsubs: (() => void)[]): void {
     unsubs.push(unsubscribe)
     return
   }
-  unsubs.push(watchAccessRequests())
+  if (!desktopLite) {
+    unsubs.push(watchAccessRequests())
+  }
   unsubs.push(window.api.ui.onBotLinkPending(pullBotLink))
   pullBotLink()
 }

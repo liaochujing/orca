@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorExternalWatch } from '../hooks/useEditorExternalWatch'
 import { useGitStatusPolling } from '../components/right-sidebar/source-control/sync/useGitStatusPolling'
@@ -7,7 +8,7 @@ import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-r
 import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
 
 /** Hosts services that track the active workspace, so a switch re-renders this null node instead of App. */
-export function ActiveWorkspaceSyncGate(): null {
+export function ActiveWorkspaceSyncGate(): React.JSX.Element | null {
   const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
   useWebSessionTabsSync()
   // Learn each paired host's PR auto-refresh setting before the schedulers below plan with it.
@@ -17,7 +18,10 @@ export function ActiveWorkspaceSyncGate(): null {
   useGitStatusPolling({ enabled: workspaceSessionReady })
   // Watch files above Explorer so editor changes still arrive on Source Control/Checks.
   useEditorExternalWatch()
-  // Above the sidebar, which Settings and other full pages unmount while navigation goes on.
+  return desktopLite ? null : <BotWorkspaceServices />
+}
+
+function BotWorkspaceServices(): null {
   useBotPanelMemory()
   return null
 }

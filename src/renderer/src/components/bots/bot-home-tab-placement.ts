@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // Local Home pins reconcile after restore; a paired server that keeps the Home rule owns its pages, older ones keep the existing placement.
 import { useEffect } from 'react'
 import type { StoreApi } from 'zustand'
@@ -268,5 +269,5 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
 }
 
 export function useBotHomeTabPlacement(): void {
-  useEffect(() => installBotHomeTabPlacement(), [])
+  useEffect(() => (desktopLite ? undefined : installBotHomeTabPlacement()), [])
 }

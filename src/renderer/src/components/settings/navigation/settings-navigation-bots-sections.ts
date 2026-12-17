@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { Bot as BotIcon } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
@@ -17,7 +18,7 @@ export function buildBotsPageSettingsSections({
   isWebClient
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   // Shown with bots off too: it holds the switch that turns them back on.
-  if (isWebClient) {
+  if (desktopLite || isWebClient) {
     return []
   }
   return [

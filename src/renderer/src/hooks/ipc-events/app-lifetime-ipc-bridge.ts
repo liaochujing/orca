@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -110,20 +111,22 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(
     window.api.automations.onChanged((payload) => emitAutomationsChangedWindowEvent(payload))
   )
-  // This app's own runtime's bots; a paired server's arrive on its client-event stream.
-  unsubs.push(
-    window.api.botChanges.onChanged((scope) =>
-      emitBotsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, scope)
-    )
-  )
   if (!isPairedWebClientWindow()) {
+    // Project discovery needs the shared-host exclusion list even when Bots are hidden.
+    unsubs.push(installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)))
+    if (!desktopLite) {
+      unsubs.push(installSharedBotHomeCatalog(useAppStore), installSharedBotNewChatSwap())
+    }
+  }
+  if (!desktopLite) {
     unsubs.push(
-      installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
-      installSharedBotHomeCatalog(useAppStore),
-      installSharedBotNewChatSwap()
+      window.api.botChanges.onChanged((scope) =>
+        emitBotsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, scope)
+      ),
+      installBotHostListing(useAppStore, isPairedWebClientWindow()),
+      startBotItemMarkHostSync()
     )
   }
-  unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
   for (const stop of [
     window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
       noteOrchestrationSessionWorkersChanged(null, sessionId)
@@ -178,11 +181,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   }
   const unsubscribeRuntimeEnvironmentStore = registerRuntimeClientIpcBridge(unsubs, worktreeRuntime)
   // Marks for agents on a paired host go to that host, so every device sees the same read and cleared rows.
-  unsubs.push(
-    startActivityMarkHostSync(noteRemoteActivityMarksChanged),
-    stopActivityMarkHostReads,
-    startBotItemMarkHostSync()
-  )
+  unsubs.push(startActivityMarkHostSync(noteRemoteActivityMarksChanged), stopActivityMarkHostReads)
   registerBackgroundWorktreeRemovalBridge(unsubs)
   if (
     window.api.platform?.get?.().platform === 'win32' ||

@@ -1,3 +1,4 @@
+import { desktopLite } from '@/custom/desktop-lite'
 // A bot's thread and run sessions get no tab until someone opens one; while they have none, these stand
 // in for their tab wherever native chat follows a tab, so they keep a status dot and still notify.
 // A group member's session never gets one: it stands in where its room lives, the group's home.
@@ -164,6 +165,9 @@ function watch(): () => void {
 
 /** Watches only while something reads them; Home's own tab keeps this host's status feed open. */
 export function subscribeBotBackgroundSessionTabs(listener: () => void): () => void {
+  if (desktopLite) {
+    return () => {}
+  }
   listeners.add(listener)
   stopWatching ??= watch()
   return () => {
