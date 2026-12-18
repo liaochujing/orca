@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   confirmIdleClear,
+  confirmIdleAgentClear,
   forgetIdleInput,
   noteIdleInputRun,
   noteIdleResumedSpawn,
@@ -160,5 +161,64 @@ describe('idle input ledger', () => {
     expect(readIdleInputFacts('pty-5').inputHistoryComplete).toBe(true)
     forgetIdleInput('pty-5')
     expect(readIdleInputFacts('pty-5').inputHistoryComplete).toBe(false)
+  })
+
+  it('takes an agent-reported clear as the /clear its last Enter submitted', () => {
+    // Opened before the host kept the ledger: the line was never seen, so typed text cannot prove it.
+    live.set('pty-11', 'inc-11')
+    noteIdleInputRun('pty-11', 'inc-11', 'attached', null, 1000)
+    type('pty-11', '/clear\r', 2000)
+    expect(readIdleInputFacts('pty-11').clearedAt).toBeNull()
+    expect(confirmIdleAgentClear('pty-11', 2100)).toBe(true)
+    expect(readIdleInputFacts('pty-11')).toMatchObject({ typedInputAt: 2000, clearedAt: 2000 })
+    type('pty-11', 'x', 2200)
+    expect(readIdleInputFacts('pty-11').clearedAt).toBeNull()
+  })
+
+  it('takes a clear picked from a slash menu', () => {
+    start('pty-12', 'inc-12', 1000)
+    type('pty-12', '/cl', 2000)
+    type('pty-12', '\x1b[B', 2050)
+    type('pty-12', '\r', 2100)
+    expect(readIdleInputFacts('pty-12').clearedAt).toBeNull()
+    confirmIdleAgentClear('pty-12', 2300)
+    expect(readIdleInputFacts('pty-12').clearedAt).toBe(2100)
+  })
+
+  it('ignores an agent-reported clear once more was typed, or too long after the Enter', () => {
+    start('pty-13', 'inc-13', 1000)
+    type('pty-13', '/clear\r', 2000)
+    type('pty-13', 'n', 2050)
+    expect(confirmIdleAgentClear('pty-13', 2100)).toBe(false)
+    expect(readIdleInputFacts('pty-13').clearedAt).toBeNull()
+
+    start('pty-14', 'inc-14', 1000)
+    type('pty-14', '\r', 2000)
+    expect(confirmIdleAgentClear('pty-14', 2000 + 5_001)).toBe(false)
+    expect(confirmIdleAgentClear('pty-14', 1999)).toBe(false)
+    expect(readIdleInputFacts('pty-14').clearedAt).toBeNull()
+  })
+
+  it('takes only an Enter that submitted the line, not Ctrl+C or a continued line', () => {
+    start('pty-16', 'inc-16', 1000)
+    type('pty-16', '/clear\r', 2000)
+    type('pty-16', 'abc', 2050)
+    type('pty-16', '\x03', 2100)
+    expect(confirmIdleAgentClear('pty-16', 2200)).toBe(false)
+    type('pty-16', 'x\x1b', 3000)
+    type('pty-16', '\r', 3100)
+    expect(confirmIdleAgentClear('pty-16', 3200)).toBe(false)
+    noteIdleWriteRefused('pty-16')
+    expect(confirmIdleAgentClear('pty-16', 3300)).toBe(false)
+  })
+
+  it('ignores an agent-reported clear for a PTY with no watched, typed process', () => {
+    expect(confirmIdleAgentClear('pty-none', 2000)).toBe(false)
+    start('pty-15', 'inc-15', 1000)
+    expect(confirmIdleAgentClear('pty-15', 1100)).toBe(false)
+    type('pty-15', '\r', 2000)
+    // The runtime names another process now: the typing belonged to the old one.
+    live.set('pty-15', 'inc-other')
+    expect(confirmIdleAgentClear('pty-15', 2100)).toBe(false)
   })
 })

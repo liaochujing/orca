@@ -27,6 +27,7 @@ import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './serve
 import type { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { noteIdleAgentHook } from '../../custom/idle-agent-clear'
 
 import {
   ServerHookTranscriptPrefetch,
@@ -200,6 +201,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
+    noteIdleAgentHook(source, aliasedBody, normalized)
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
     }

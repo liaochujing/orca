@@ -35,6 +35,7 @@ import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/li
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { registerIdlePaneResolver } from '../../../../custom/idle-agent-clear'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
   protected terminalIdentitySources = () => ({
@@ -47,6 +48,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     leavesForId: (id: string) => this.terminalIdentity.paneCandidates.leavesForId(id),
     capturePtysForPane: () => captureMainSurfacesPtysForPane(this)
   })
+
+  // Custom fork (UX-30): an agent's `/clear` report arrives by pane; the idle ledger keeps PTYs.
+  protected readonly idlePanesRegistered = registerIdlePaneResolver(
+    (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.ptyId
+  )
 
   protected getPtyRecordForPaneKey(
     paneKey: string,

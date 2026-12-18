@@ -29,10 +29,14 @@ const VERSION = 2
 const LIMIT = 2000
 const WRITE_DELAY_MS = 1000
 const UNKNOWN: IdleInputFacts = { typedInputAt: null, clearedAt: null, inputHistoryComplete: false }
+/** How soon after the Enter that submitted it an agent's own report of a cleared conversation counts. */
+const AGENT_CLEAR_MS = 5_000
 
 const entries = new Map<string, Entry>()
 /** A typed `/clear` counts only once the PTY accepted the very write that carried its Enter. */
 const pendingClears = new Map<string, { at: number; data: string }>()
+/** When the last typed write submitted its line with Enter (null: it did not, e.g. Ctrl+C). */
+const submittedAt = new Map<string, number | null>()
 /** Runs started to resume a conversation (`${ptyId}\0${incarnation}`): their history is not new. */
 const resumedRuns = new Set<string>()
 /** A line nobody saw start: unknown, and possibly continuing, so it takes Enter twice. */
@@ -214,6 +218,7 @@ export function noteIdleInputRun(
   }
   fromDisk.delete(ptyId)
   pendingClears.delete(ptyId)
+  submittedAt.delete(ptyId)
   const fresh = how === 'started' && !resumedRuns.has(`${ptyId}\0${incarnation}`)
   const entry: Entry = fresh
     ? { incarnation, complete: true, line: 0, typedAt: null, clearedAt: null, seenAt: now }
@@ -239,6 +244,7 @@ function noteTyped(ptyId: string, entry: Entry, data: string | null, now: number
   } else {
     pendingClears.delete(ptyId)
   }
+  submittedAt.set(ptyId, data?.endsWith('\r') && prefix === 0 ? now : null)
   put(ptyId, entry)
   save(quiet)
 }
@@ -274,9 +280,29 @@ export function noteIdleResumedSpawn(ptyId: string, incarnation: string | undefi
   }
 }
 
+/**
+ * The agent in this PTY reported, right away, that `/clear` started a fresh conversation. That
+ * proves the line just submitted was a clear however it was typed (slash menu, history, a line the
+ * host never saw start), so it counts when that submit is the last thing typed: the last write
+ * submitted its line with Enter, shortly before the report. Returns whether it counted.
+ */
+export function confirmIdleAgentClear(ptyId: string, now = Date.now()): boolean {
+  load()
+  const at = submittedAt.get(ptyId) ?? null
+  const entry = at !== null && now >= at && now - at <= AGENT_CLEAR_MS ? live(ptyId) : undefined
+  if (!entry || entry.typedAt !== at) {
+    return false
+  }
+  pendingClears.delete(ptyId)
+  entry.clearedAt = at
+  save(false)
+  return true
+}
+
 /** The PTY refused a write, or its fate is unknown: the line and any `/clear` can no longer be trusted. */
 export function noteIdleWriteRefused(ptyId: string): void {
   pendingClears.delete(ptyId)
+  submittedAt.delete(ptyId)
   const entry = live(ptyId)
   if (entry) {
     entry.line = UNSEEN_LINE
@@ -314,6 +340,7 @@ export function forgetIdleInput(ptyId: string): void {
   load()
   fromDisk.delete(ptyId)
   pendingClears.delete(ptyId)
+  submittedAt.delete(ptyId)
   if (entries.delete(ptyId)) {
     save(false)
   }
@@ -324,6 +351,7 @@ export function resetIdleInputLedgerForTest(): void {
   entries.clear()
   fromDisk.clear()
   pendingClears.clear()
+  submittedAt.clear()
   resumedRuns.clear()
   resolveIncarnation = () => undefined
   loaded = false
