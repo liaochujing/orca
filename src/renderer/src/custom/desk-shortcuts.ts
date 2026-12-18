@@ -9,6 +9,7 @@ import {
 } from '@/custom/desk-actions'
 import { installInputCue } from './input-cue'
 import { installTerminalBorderStyle } from './terminal-border-style'
+import { installTabSelectionMemory } from './tab-selection-memory'
 import { useEffect } from 'react'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { deskPanelOpen } from './DeskPanel'
@@ -99,8 +100,10 @@ export function useDeskShortcuts() {
     const removeBorderStyle = installTerminalBorderStyle()
     const unsubscribe = listenDeskRequests()
     const stopAutoClose = installAutoClose()
+    const stopTabMemory = installTabSelectionMemory()
     window.addEventListener('keydown', handle, true)
     return () => {
+      stopTabMemory()
       removeCue()
       removeBorderStyle()
       stopAutoClose()

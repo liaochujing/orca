@@ -15,6 +15,7 @@ import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-recor
 import { markFullResync } from '../../record-transitions/keyed-record-transitions'
 import { markPatchFullResync } from '../../workspace-layout/seam-record-fields'
 import type { AppState } from '../../types'
+import { noteTabsHydrated } from '@/custom/tab-hydration-marks'
 
 // Cold path: scoped hydration rebuilds the selected workspaces' entries from the session snapshot.
 function replaceWorkspaceRecordKeys<V>(
@@ -73,6 +74,7 @@ export function createTabsSessionActions(
     },
 
     hydrateTabsSession: (session, options) => {
+      noteTabsHydrated(options?.replaceWorkspaceKeys)
       const state = get()
       const persistedWorktreeIds = collectPersistedWorktreeIdsForSessionHydration(session)
       const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(state, persistedWorktreeIds)
