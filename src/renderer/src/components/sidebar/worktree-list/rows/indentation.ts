@@ -1,3 +1,5 @@
+import { PROJECT_CHILD_EXTRA_INDENT } from '@/custom/sidebar-tree-indent'
+
 export const SIDEBAR_TREE_INDENT = 18
 // Why: keeps project-grouped cards reading as children after the surface inset is subtracted.
 const PROJECT_WORKTREE_CARD_EXTRA_INDENT = 2
@@ -49,6 +51,7 @@ export function getWorktreeCardContentIndentDirect(
   return isGrouped
     ? getProjectGroupHeaderPaddingLeft(groupDepth) +
         GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET +
+        PROJECT_CHILD_EXTRA_INDENT +
         lineageIndent
     : lineageIndent
 }
@@ -64,7 +67,11 @@ export function getWorktreeCardContentIndent(args: {
 export function getFolderWorkspaceCardContentIndent(args: { groupDepth: number }): number {
   const parentGroupDepth = Math.max(0, clampDepth(args.groupDepth) - 1)
   // Why: folder workspaces are direct children of their folder group, so they align to its label.
-  return getProjectGroupHeaderPaddingLeft(parentGroupDepth) + GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET
+  return (
+    getProjectGroupHeaderPaddingLeft(parentGroupDepth) +
+    GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET +
+    PROJECT_CHILD_EXTRA_INDENT
+  )
 }
 
 export function getFolderWorkspaceCardSurfaceInset(args: {

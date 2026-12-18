@@ -16,11 +16,12 @@ import {
 } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { MERGED_PROJECT_INDENT_PULLBACK, MergedProjectScope } from './merged-project-rows'
 import { MiniRail } from './MiniRail'
+import { PROJECT_CHILD_EXTRA_INDENT } from './sidebar-tree-indent'
 import { useAppStore } from '@/store/index'
 
 // Sample data only: names mirror a typical multi-project setup.
 const WIDTH = 326
-const CHILD_INDENT = 20
+const CHILD_INDENT = 20 + PROJECT_CHILD_EXTRA_INDENT
 const now = Date.now()
 
 const repo = (id: string, displayName: string, badgeColor: string): Repo => ({

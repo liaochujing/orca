@@ -16,14 +16,16 @@ import {
 import type { RepoHeaderProjectActions } from '@/components/sidebar/worktree-list/rows/repo-header-project-actions'
 import { RepoScanUnavailableIndicator } from '@/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator'
 import { getSidebarPrefs, setSidebarPref } from './sidebar-prefs'
+import { PROJECT_CHILD_EXTRA_INDENT } from './sidebar-tree-indent'
 import { useSidebarCopy } from './sidebar-copy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { getRepoHeaderCreateState } from '@/components/sidebar/worktree-list/rows/repo-header-create-state'
 import type { Repo } from '../../../shared/repository/repo-types'
 
-// Header icon (16px) plus its gap: seats the merged card's project mark where headers draw theirs.
-export const MERGED_PROJECT_INDENT_PULLBACK = 22
+// Header icon (16px) plus its gap: seats the merged card's project mark where headers draw theirs;
+// the extra child indent is taken back too, since a merged row stands for the header itself.
+export const MERGED_PROJECT_INDENT_PULLBACK = 22 + PROJECT_CHILD_EXTRA_INDENT
 
 /**
  * A project header whose only visible row is one top-level workspace. The header stays in the row
