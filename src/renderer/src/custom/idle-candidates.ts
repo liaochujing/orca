@@ -132,9 +132,6 @@ function terminal(tab: Tab) {
   if (record.isPinned) {
     return skip('pinned')
   }
-  if (record.pendingActivationSpawn) {
-    return skip('pending')
-  }
   if (record.recovery) {
     return skip('recovering')
   }
@@ -143,8 +140,10 @@ function terminal(tab: Tab) {
   }
   const leaf = layout.root.leafId
   const pty = layout.ptyIdsByLeafId?.[leaf]
+  // A restored or background tab keeps its activation mark until it is shown, though its process
+  // runs: only a tab with no process yet waits for it. The host vouches for the rest.
   if (!pty) {
-    return skip('noPty')
+    return skip(record.pendingActivationSpawn ? 'pending' : 'noPty')
   }
   if (collectTabPtyIds(state, id).length !== 1) {
     return skip('splits')

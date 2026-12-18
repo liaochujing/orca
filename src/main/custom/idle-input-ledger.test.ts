@@ -3,6 +3,7 @@ import {
   confirmIdleClear,
   confirmIdleAgentClear,
   forgetIdleInput,
+  forgetIdleInputHistory,
   noteIdleInputRun,
   noteIdleResumedSpawn,
   noteIdleTypedInput,
@@ -129,6 +130,17 @@ describe('idle input ledger', () => {
     start('pty-8', 'inc-8', 1000)
     noteIdleResumedSpawn('pty-8', 'inc-8')
     expect(readIdleInputFacts('pty-8').inputHistoryComplete).toBe(false)
+  })
+
+  it('makes a watched process unknown once its agent loads a conversation, and only that one', () => {
+    start('pty-l', 'inc-l', 1000)
+    start('pty-m', 'inc-m', 1000)
+    forgetIdleInputHistory('pty-l')
+    expect(readIdleInputFacts('pty-l').inputHistoryComplete).toBe(false)
+    expect(readIdleInputFacts('pty-m').inputHistoryComplete).toBe(true)
+    // A later process in the same PTY starts watched again.
+    start('pty-l', 'inc-l2', 2000)
+    expect(readIdleInputFacts('pty-l').inputHistoryComplete).toBe(true)
   })
 
   it('distrusts the line and any /clear after a refused write', () => {

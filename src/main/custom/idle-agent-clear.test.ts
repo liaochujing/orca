@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const confirmed = vi.hoisted(() => vi.fn((ptyId: string) => ptyId === 'pty-1'))
+const forgotten = vi.hoisted(() => vi.fn())
 const spawned = vi.hoisted((): { value?: string } => ({}))
-vi.mock('./idle-input-ledger', () => ({ confirmIdleAgentClear: confirmed }))
+vi.mock('./idle-input-ledger', () => ({
+  confirmIdleAgentClear: confirmed,
+  forgetIdleInputHistory: forgotten
+}))
 vi.mock('../ipc/pty/pane/key-state', () => ({ getPtyIdForPaneKey: () => spawned.value }))
 
 import {
@@ -21,6 +25,7 @@ function hook(source: string, payload: unknown, hookEventName = 'SessionStart') 
 
 beforeEach(() => {
   confirmed.mockClear()
+  forgotten.mockClear()
   spawned.value = undefined
   registerIdlePaneResolver((paneKey) => (paneKey === 'tab:leaf' ? 'pty-1' : null))
 })
@@ -32,6 +37,26 @@ describe('noteIdleAgentHook', () => {
     normalized.onAccepted?.()
     expect(prior).toHaveBeenCalledTimes(1)
     expect(confirmed.mock.calls[0]?.[0]).toBe('pty-1')
+  })
+
+  it("makes any agent's resumed or forked conversation unknown once the host accepts it", () => {
+    const runs = [
+      hook('claude', { source: 'resume' }),
+      hook('claude', JSON.stringify({ source: 'fork' })),
+      hook('codex', { source: 'resume' })
+    ]
+    expect(forgotten).not.toHaveBeenCalled()
+    for (const { normalized, prior } of runs) {
+      normalized.onAccepted?.()
+      expect(prior).toHaveBeenCalledTimes(1)
+    }
+    expect(forgotten.mock.calls).toEqual([['pty-1'], ['pty-1'], ['pty-1']])
+    expect(confirmed).not.toHaveBeenCalled()
+    // A child agent resuming its own work leaves the main conversation's facts alone.
+    hook('claude', { source: 'resume', agent_id: 'a1' }).normalized.onAccepted?.()
+    spawned.value = 'pty-2'
+    hook('claude', { source: 'resume' }).normalized.onAccepted?.()
+    expect(forgotten).toHaveBeenCalledTimes(3)
   })
 
   it('ignores Codex, other starts, child agents, other events and unreadable payloads', () => {
@@ -50,6 +75,7 @@ describe('noteIdleAgentHook', () => {
     }
     noteIdleAgentHook('claude', { payload: { source: 'clear' } }, { event: null })
     expect(confirmed).not.toHaveBeenCalled()
+    expect(forgotten).not.toHaveBeenCalled()
   })
 })
 

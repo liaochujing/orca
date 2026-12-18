@@ -299,6 +299,10 @@ export function confirmIdleAgentClear(ptyId: string, now = Date.now()): boolean 
   return true
 }
 
+/** The agent in this PTY loaded an existing conversation (resume, fork): its use is unknown. */
+export const forgetIdleInputHistory = (ptyId: string): void =>
+  noteIdleResumedSpawn(ptyId, resolveIncarnation(ptyId) ?? undefined)
+
 /** The PTY refused a write, or its fate is unknown: the line and any `/clear` can no longer be trusted. */
 export function noteIdleWriteRefused(ptyId: string): void {
   pendingClears.delete(ptyId)

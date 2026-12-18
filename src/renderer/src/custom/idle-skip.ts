@@ -45,8 +45,8 @@ const reasons = {
   typed: ['有人输入过（/clear 后重新计时）', 'Typed into (/clear restarts the timer)'],
   conversation: ['有对话记录', 'Has a conversation'],
   restoredTab: [
-    '从保存的会话恢复，可能有对话（/clear 后计时）',
-    'Restored from a saved session, may hold a conversation (/clear starts the timer)'
+    '从保存的会话恢复、带启动命令且没有 Agent 状态，可能有对话（/clear 后计时）',
+    'Restored, opened with a command and no agent status: may hold a conversation (/clear starts the timer)'
   ],
   chat: [
     '未能确认聊天为空（有内容、草稿、正在运行或状态未知）',

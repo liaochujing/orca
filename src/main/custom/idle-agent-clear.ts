@@ -2,7 +2,7 @@
 // `/clear` for the idle list, however the user picked it (typed, slash menu, history recall).
 import { parseAgentHookJson } from '../../shared/agent-hook-listener/request-body'
 import { getPtyIdForPaneKey } from '../ipc/pty/pane/key-state'
-import { confirmIdleAgentClear } from './idle-input-ledger'
+import { confirmIdleAgentClear, forgetIdleInputHistory } from './idle-input-ledger'
 
 /**
  * Providers that report `SessionStart` with `source: "clear"` at once when `/clear` empties the
@@ -22,15 +22,24 @@ export function registerIdlePaneResolver(
 }
 
 /** Confirms an agent-reported `/clear` on the pane's PTY; true when it took. */
-export function noteIdleAgentCleared(paneKey: string, now = Date.now()): boolean {
+/** The pane's PTY, as both registries name it; null while they disagree (a pane being rebound). */
+function panePty(paneKey: string): string | null {
   const spawned = getPtyIdForPaneKey(paneKey)
   const held = resolvePanePty(paneKey)
-  // While a pane is rebound the two can disagree: the report cannot say which process sent it.
-  if (spawned && held && spawned !== held) {
-    return false
-  }
-  const ptyId = spawned || held
+  return spawned && held && spawned !== held ? null : spawned || held || null
+}
+
+export function noteIdleAgentCleared(paneKey: string, now = Date.now()): boolean {
+  const ptyId = panePty(paneKey)
   return ptyId ? confirmIdleAgentClear(ptyId, now) : false
+}
+
+/** A conversation was loaded into the pane: whether it was used is unknown until a `/clear`. */
+export function noteIdleAgentLoaded(paneKey: string): void {
+  const ptyId = panePty(paneKey)
+  if (ptyId) {
+    forgetIdleInputHistory(ptyId)
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -63,17 +72,25 @@ export function noteIdleAgentHook(
   }
 ): void {
   const { event } = normalized
-  if (!event || event.hookEventName !== 'SessionStart' || !CLEARING_SOURCES.has(source)) {
+  if (!event || event.hookEventName !== 'SessionStart') {
     return
   }
   const payload = hookPayload(body)
   // A child agent's SessionStart (agent_id) leaves the main conversation as it was.
-  if (payload?.source !== 'clear' || payload.agent_id !== undefined) {
+  const start = payload?.agent_id === undefined ? payload?.source : undefined
+  // `resume` and `fork` load an existing conversation (`claude --continue` in a command line too),
+  // which no typing shows: any agent's report makes the terminal unknown, never more idle.
+  const loaded = start === 'resume' || start === 'fork'
+  if (!loaded && !(start === 'clear' && CLEARING_SOURCES.has(source))) {
     return
   }
   const accepted = normalized.onAccepted
   normalized.onAccepted = () => {
     accepted?.()
-    noteIdleAgentCleared(event.paneKey)
+    if (loaded) {
+      noteIdleAgentLoaded(event.paneKey)
+    } else {
+      noteIdleAgentCleared(event.paneKey)
+    }
   }
 }
