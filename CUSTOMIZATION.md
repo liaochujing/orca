@@ -100,6 +100,18 @@
    git push --force-with-lease origin custom
    ```
 
+### 薄接入：让以后的同步少冲突
+
+上游几乎每天发一版，每版几百个 PR，常改 app-shell、设置、状态栏、侧栏这些我们也在改的地方。同步时的冲突多少，主要取决于我们在上游文件里留了多少改动、改在什么位置，跟上游这版改了多少关系不大。新增或调整定制时按下面写：
+
+1. **逻辑放自己的文件**：新代码放在 `src/renderer/src/custom/`、`src/main/custom/`、`src/shared/custom/`。上游文件里只加 import 和一两行接入：调用一个 hook、渲染一个组件、加一个属性或一个分支。
+2. **不包裹上游原有的 JSX 或代码块**：在上游原有 JSX 外面再套一层 Provider 或组件，里面整段代码都会多缩进一级，上游改其中任何一行都会冲突。需要往下传值时用 store、hook 或按 id 查询；新加的界面放成兄弟节点。
+3. **不整段替换上游代码**：要改上游行为时，在原处加一个分支，先调用 `custom/` 里的函数，它不处理时再走上游原逻辑。不重排、不重新格式化、不顺手改与定制无关的上游代码。
+4. **样式写进 `src/renderer/src/custom/custom-desktop.css`**：`main.css` 末尾用 `@import` 引入它，Tailwind 会把它原地展开，所以它照样最后加载、覆盖上游规则，`@apply` 等指令也照常可用。不往 `main.css` 里加规则；只有必须改上游原有选择器时才在原处小改。
+5. **测试写进自己的测试文件**，不往上游测试文件里加用例。
+6. **改上游文件前先看热度**：`./scripts/custom/sync-upstream.sh --preview <tag|--latest>` 会列出预计冲突的文件，以及两边都改了但能自动合并的文件，这些都是上游常改的地方，在这些文件里更要只留接入点。
+7. **上游有了同类功能就删自己的**：B 类定制被上游覆盖时改用上游功能，必要时只留少量配置或接入，不维护两套；A 类按登记表里的移除条件丢弃。
+
 ### 服务端改动
 
 `src/main/orcad/`、`src/main/runtime/`、`src/main/daemon/`、`src/shared/`、`src/cli/` 以及被它们引用的 `src/main/**` 模块都会打进服务端的 `orcad/*.js`。改了这些目录，就要按服务端改动对待；方案 S 构建时会把「本分支改过且进了服务端产物」的源文件列进包内 `CUSTOM-BUILD` 的 `customSources`。
@@ -114,7 +126,22 @@
 
 ## 五、上游更新合并（Rebase）标准流程
 
-Orca 发版较频繁，建议**每 1–2 周或有重要功能/修复时同步一次**，不必追每个日常小版本。
+上游几乎每天发一版，每版 200–800 个 PR。**不追每一版**：每 1–2 周同步一次，或者有想要的功能、修复、安全问题时再同步。跳版同步比逐版同步省事，中间几版反复改的地方只处理一次。以 309→313 为例，按当前定制改过的文件统计「两边都改过」的路径：逐版同步累计 175 个，一次跳过去只有 95 个（这是路径交集，不等于实际要手工解决的冲突数）。
+
+### 同步前先预览
+
+```bash
+./scripts/custom/sync-upstream.sh --preview v1.4.325   # 或 --preview --latest
+```
+
+预览只拉取目标 tag（会写入 tag 和对应的 git 对象），不改工作区、索引、分支和 git 设置。它把整个定制栈和新版本试合并一次，报告以下内容：
+
+- 上游这次改了多少文件，其中多少个我们也改过；
+- 预计冲突的文件，每个文件后面列出涉及的定制提交；
+- 哪些 A 类修复的文件被上游改过（同步时核对上游是否已修复，已修复就 `--skip`）；
+- 守护进程协议版本有没有变。换服务端时现有终端能否保留，最终以 `deploy-server.sh` 的终端清点为准。
+
+预览的冲突数是估计值：rebase 是逐个提交重放的，实际停下的文件可能略多或略少。根据预览决定这次是否同步，以及要不要先在单独的 worktree 里演练。
 
 ### 方式 1：一键脚本（推荐）
 
@@ -135,6 +162,7 @@ cd ~/code/custom_tool/orca
 OLD_BASE=$(git describe --tags --abbrev=0 custom)
 NEW_TAG=v1.4.325
 
+git config rerere.enabled true   # 记住解过的冲突，见下方「冲突处理决策」第 3 条
 GIT_LFS_SKIP_SMUDGE=1 git fetch upstream --depth=1 --filter=blob:none tag "$NEW_TAG"
 git rebase --onto "${NEW_TAG}^{commit}" "${OLD_BASE}^{commit}" custom
 ```
@@ -147,8 +175,21 @@ git rebase --onto "${NEW_TAG}^{commit}" "${OLD_BASE}^{commit}" custom
    - 若未修复只是周边代码重构：按新代码结构适配并 `git add` → `git rebase --continue`。
 2. **B 类（个人交互偏好）发生冲突**：
    - 保留上游周边重构，将个人偏好逻辑重新接入对应入口；
+   - 顺手收窄：按第四节「薄接入」把这个提交改成接入点的写法，不要把原来的大段改动再贴一遍；
    - `git add <file>` → `git rebase --continue`。
 3. **随时可安全取消**：`git rebase --abort`。
+4. **`git rerere` 记住解过的冲突**：同步脚本在正式 rebase 前会为本仓库打开它；手动同步或在演练 worktree 里 rebase 之前，先执行 `git config rerere.enabled true`。解法在 `git rebase --continue`（或显式执行 `git rerere`）时记下，之后遇到完全相同的冲突会自动套用；套用后仍要检查，再 `git add`。解完冲突准备直接 `git rebase --abort` 时，先执行一次 `git rerere`，否则这次的解法不会保留。
+
+### 把已有定制改成薄接入
+
+整理已有定制（挪文件、改成接入点写法）时，整理要并进原来的功能提交，否则原提交在重放时的冲突风险仍然存在：rebase 会先重放原提交里的大段改动，再重放栈顶的整理提交，前者照样可能冲突。做法：
+
+1. 先留备份分支：`git branch backup/custom-before-<主题> custom`。
+2. 对每个原提交单独做整理，`git add` 后用 `git commit --fixup=<原提交>` 提交。
+3. 用 `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <基线 tag>` 把整理并进各自的原提交。后面改到同一处的提交如果冲突，按整理后的写法解决。
+4. 并入后对比整理前后的最终代码，跑相关测试；界面改动还要在 5090 上做 fixture 截图对比。
+
+提交标题不变；整理挪动了文件时，同步更新变更记录里写到的文件路径。提交号会变，这和每次同步一样。纯机械的搬迁（例如把追加的样式整体挪到别的文件）可以写脚本逐个改写提交，再逐个核对改写前后内容等价。
 
 ### Rebase 后必做校验
 
