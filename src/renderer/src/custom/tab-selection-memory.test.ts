@@ -4,8 +4,11 @@ import {
   mergeSelection,
   parseRecord,
   restorePlan,
-  selectionFor
-} from './tab-selection-memory'
+  selectionFor,
+  createRestoreGuard,
+  GUARD_MS,
+  GUARD_REAPPLIES
+} from './tab-selection-plan'
 
 const term = (id: string, entityId = id) => ({ id, entityId, contentType: 'terminal' as const })
 const group = (
@@ -82,5 +85,41 @@ describe('tab selection memory', () => {
     })
     expect(parseRecord('{"g":{}}')).toBeNull()
     expect(parseRecord(null)).toBeNull()
+  })
+})
+
+describe('createRestoreGuard', () => {
+  it('holds a restored workspace until the user acts or the guard runs out', () => {
+    let now = 1000
+    const guard = createRestoreGuard(() => now)
+    guard.start('w1')
+    guard.start('w2')
+    expect(guard.active()).toEqual(['w1', 'w2'])
+    now += GUARD_MS - 1
+    expect(guard.holds('w1')).toBe(true)
+    now += 1
+    expect(guard.holds('w1')).toBe(false)
+    expect(guard.active()).toEqual([])
+    guard.start('w3')
+    now += 10
+    guard.noteInput()
+    expect(guard.holds('w3')).toBe(false)
+    // Input before a restore does not end the guard it starts afterwards.
+    now += 10
+    guard.start('w4')
+    expect(guard.holds('w4')).toBe(true)
+  })
+
+  it('puts a workspace back only a few times', () => {
+    const guard = createRestoreGuard(() => 0)
+    guard.start('w1')
+    for (let i = 0; i < GUARD_REAPPLIES; i += 1) {
+      expect(guard.mayReapply('w1')).toBe(true)
+      guard.reapplied('w1')
+    }
+    expect(guard.mayReapply('w1')).toBe(false)
+    // Still not recorded while guarded: the server's pick is not taken for the user's.
+    expect(guard.holds('w1')).toBe(true)
+    expect(guard.mayReapply('w2')).toBe(false)
   })
 })

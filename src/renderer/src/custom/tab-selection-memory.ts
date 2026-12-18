@@ -16,148 +16,21 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { peekPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { locationOf } from './desk-navigation'
 import { onTabsHydrated } from './tab-hydration-marks'
+import {
+  mergeSelection,
+  parseRecord,
+  restorePlan,
+  selectionFor,
+  type TabRecord,
+  createRestoreGuard
+} from './tab-selection-plan'
 
 const PREFIX = 'orca.custom.tabSelection.v2:'
 const KEEP_MS = 30 * 24 * 60 * 60_000
 const SAVE_DELAY_MS = 500
-const GROUP_LIMIT = 64
-
-/** The group to end active, and each group's active tab by the host's tab id. */
-export type TabSelection = { g: string | null; t: Record<string, string> }
-/** A workspace's record: each group's tab, and the active group per window. */
-export type TabRecord = { t: Record<string, string>; g: Record<string, string>; at: number }
-type GroupLike = Pick<TabGroup, 'id' | 'activeTabId' | 'tabOrder'>
-type TabLike = Pick<Tab, 'id' | 'entityId' | 'contentType'>
-
-/** The host's id for a tab, the same whether the desktop drew it from its offline copy or a frame. */
-export function hostTabKey(tab: TabLike): string {
-  const id = tab.contentType === 'terminal' && tab.entityId ? tab.entityId : tab.id
-  return toHostSessionTabId(id).split('::')[0] ?? id
-}
-
-/** The record after `windowKey`, which shows these groups, saved them; null when nothing changed. */
-export function mergeSelection(
-  record: TabRecord | null,
-  windowKey: string,
-  groups: readonly GroupLike[],
-  tabs: readonly TabLike[],
-  activeGroupId: string | null,
-  now: number
-): TabRecord | null {
-  const byId = new Map(tabs.map((tab) => [tab.id, tab]))
-  const t = { ...record?.t }
-  let changed = false
-  for (const group of groups) {
-    const tab = group.activeTabId ? byId.get(group.activeTabId) : undefined
-    if (tab) {
-      const key = hostTabKey(tab)
-      changed ||= t[group.id] !== key
-      // Re-set so the newest groups sort last and the oldest fall off the limit first.
-      delete t[group.id]
-      t[group.id] = key
-    }
-  }
-  const ids = Object.keys(t)
-  for (const id of ids.slice(0, Math.max(0, ids.length - GROUP_LIMIT))) {
-    delete t[id]
-  }
-  const g = { ...record?.g }
-  if (activeGroupId && groups.some((group) => group.id === activeGroupId)) {
-    changed ||= g[windowKey] !== activeGroupId
-    g[windowKey] = activeGroupId
-  }
-  return changed && Object.keys(t).length > 0 ? { t, g, at: now } : null
-}
-
-/** What this window should show: its own active group, else one another window left active here. */
-export function selectionFor(
-  record: TabRecord | null,
-  windowKey: string,
-  groups: readonly GroupLike[]
-): TabSelection | null {
-  if (!record) {
-    return null
-  }
-  const held = new Set(groups.map((group) => group.id))
-  const own = record.g[windowKey]
-  const g =
-    own && held.has(own) ? own : (Object.values(record.g).find((id) => held.has(id)) ?? null)
-  return { g, t: record.t }
-}
-
-/** The tabs to activate, in order, so each group shows its saved tab and the saved group is active. */
-export function restorePlan(
-  groups: readonly GroupLike[],
-  tabs: readonly TabLike[],
-  activeGroupId: string | null,
-  saved: TabSelection | null
-): string[] {
-  if (!saved) {
-    return []
-  }
-  const byId = new Map(tabs.map((tab) => [tab.id, tab]))
-  const pick = (group: GroupLike) => {
-    const want = saved.t[group.id]
-    return want
-      ? group.tabOrder.find((id) => {
-          const tab = byId.get(id)
-          return tab !== undefined && hostTabKey(tab) === want
-        })
-      : undefined
-  }
-  // Activating a tab also activates its group, so the group meant to end active goes last.
-  const last =
-    groups.find((group) => group.id === saved.g) ??
-    groups.find((group) => group.id === activeGroupId)
-  const plan: string[] = []
-  for (const group of groups) {
-    const id = group === last ? undefined : pick(group)
-    if (id && id !== group.activeTabId) {
-      plan.push(id)
-    }
-  }
-  const finalId = last ? (pick(last) ?? last.activeTabId) : null
-  if (
-    last &&
-    finalId &&
-    (plan.length > 0 || finalId !== last.activeTabId || last.id !== activeGroupId)
-  ) {
-    plan.push(finalId)
-  }
-  return plan
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function strings(value: unknown): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (isRecord(value)) {
-    for (const [key, item] of Object.entries(value)) {
-      if (typeof item === 'string') {
-        out[key] = item
-      }
-    }
-  }
-  return out
-}
-
-export function parseRecord(raw: string | null): TabRecord | null {
-  const value: unknown = raw ? JSON.parse(raw) : null
-  if (!isRecord(value) || !isRecord(value.t)) {
-    return null
-  }
-  return {
-    t: strings(value.t),
-    g: strings(value.g),
-    at: typeof value.at === 'number' ? value.at : 0
-  }
-}
 
 function read(key: string): TabRecord | null {
   try {
@@ -227,6 +100,9 @@ export function installTabSelectionMemory(): () => void {
   let held = new Set<string>()
   let queued = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  // Startup frames can still move a just-restored group (seen on the active group); until the user
+  // acts in this window, such a move is undone and not recorded.
+  const guard = createRestoreGuard()
 
   function save(): void {
     clearTimeout(timer)
@@ -234,7 +110,7 @@ export function installTabSelectionMemory(): () => void {
     const state = useAppStore.getState()
     for (const worktreeId of held) {
       const key = keyOf(state, worktreeId)
-      if (armAll || armed.has(worktreeId) || !key) {
+      if (armAll || armed.has(worktreeId) || guard.holds(worktreeId) || !key) {
         continue
       }
       const next = mergeSelection(
@@ -251,12 +127,8 @@ export function installTabSelectionMemory(): () => void {
     }
   }
 
-  function restore(state: State, worktreeId: string, key: string): void {
-    armed.delete(worktreeId)
-    // A jump another window or the server asked for wins over the remembered tab.
-    if (peekPendingFrameDrawnFollow(worktreeId)) {
-      return
-    }
+  /** Puts the workspace's groups back on the record; true when anything was activated. */
+  function apply(state: State, worktreeId: string, key: string): boolean {
     const groups = heldGroups(state, worktreeId)
     const plan = restorePlan(
       groups,
@@ -271,6 +143,17 @@ export function installTabSelectionMemory(): () => void {
         preservePreview: true
       })
     }
+    return plan.length > 0
+  }
+
+  function restore(state: State, worktreeId: string, key: string): void {
+    armed.delete(worktreeId)
+    // A jump another window or the server asked for wins over the remembered tab.
+    if (peekPendingFrameDrawnFollow(worktreeId)) {
+      return
+    }
+    apply(state, worktreeId, key)
+    guard.start(worktreeId)
   }
 
   function pass(): void {
@@ -296,6 +179,15 @@ export function installTabSelectionMemory(): () => void {
         restore(state, worktreeId, key)
       }
       // Otherwise another window's, or not drawn yet: it waits for this window to hold it.
+    }
+    for (const worktreeId of guard.active()) {
+      const latest = useAppStore.getState()
+      const key = keyOf(latest, worktreeId)
+      // Only a change that moved the window off its record is put back, and only a few times.
+      const back = key && held.has(worktreeId) && guard.mayReapply(worktreeId)
+      if (back && apply(latest, worktreeId, key)) {
+        guard.reapplied(worktreeId)
+      }
     }
     timer ??= setTimeout(save, SAVE_DELAY_MS)
   }
@@ -326,12 +218,16 @@ export function installTabSelectionMemory(): () => void {
   // A window learns which workspaces it holds from its claims, which change outside the store.
   const unsubscribeOwnership = subscribeWindowOwnershipSnapshot(queue)
   window.addEventListener('pagehide', save)
+  window.addEventListener('pointerdown', guard.noteInput, true)
+  window.addEventListener('keydown', guard.noteInput, true)
   queue()
   return () => {
     stopHydration()
     unsubscribe()
     unsubscribeOwnership()
     window.removeEventListener('pagehide', save)
+    window.removeEventListener('pointerdown', guard.noteInput, true)
+    window.removeEventListener('keydown', guard.noteInput, true)
     clearTimeout(timer)
   }
 }
