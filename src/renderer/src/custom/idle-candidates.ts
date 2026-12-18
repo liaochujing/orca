@@ -27,10 +27,21 @@ import { deskProject } from './desk-workspace'
 import { deskDraftHeld, inputBoundary } from './idle-input'
 import { knownHostClear } from './idle-host-facts'
 import { idleStart, openedWithCommand } from './idle-state'
+import type { IdleSkipReason } from './idle-skip'
 import {
   isPaneSleepRecord,
   type SleepingAgentSessionRecord
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+
+// Why the last candidate() call left its tab out (null: a candidate, or not this window's to weigh).
+let skipped: IdleSkipReason | null = null
+function skip(reason: IdleSkipReason): null {
+  skipped = reason
+  return null
+}
+export function lastIdleSkip(): IdleSkipReason | null {
+  return skipped
+}
 
 function slept(record: SleepingAgentSessionRecord | undefined): boolean {
   return record !== undefined && isPaneSleepRecord(record)
@@ -115,60 +126,70 @@ function terminal(tab: Tab) {
   const id = tab.entityId
   const record = state.tabsByWorktree[tab.worktreeId]?.find((t) => t.id === id)
   const layout = state.terminalLayoutsByTabId[id]
-  if (
-    !record ||
-    record.isPinned ||
-    record.pendingActivationSpawn ||
-    record.recovery ||
-    layout?.root?.type !== 'leaf'
-  ) {
-    return null
+  if (!record) {
+    return skip('noRecord')
+  }
+  if (record.isPinned) {
+    return skip('pinned')
+  }
+  if (record.pendingActivationSpawn) {
+    return skip('pending')
+  }
+  if (record.recovery) {
+    return skip('recovering')
+  }
+  if (layout?.root?.type !== 'leaf') {
+    return skip(layout?.root ? 'splits' : 'noLayout')
   }
   const leaf = layout.root.leafId
   const pty = layout.ptyIdsByLeafId?.[leaf]
-  if (
-    !pty ||
-    collectTabPtyIds(state, id).length !== 1 ||
-    (record.ptyId && pty !== record.ptyId) ||
-    parseAppSshPtyId(pty) ||
-    getDriverForPty(pty).kind === 'mobile'
-  ) {
-    return null
+  if (!pty) {
+    return skip('noPty')
+  }
+  if (collectTabPtyIds(state, id).length !== 1) {
+    return skip('splits')
+  }
+  if (record.ptyId && pty !== record.ptyId) {
+    return skip('ptyMismatch')
+  }
+  if (parseAppSshPtyId(pty)) {
+    return skip('ssh')
+  }
+  if (getDriverForPty(pty).kind === 'mobile') {
+    return skip('phone')
   }
   if (!isTerminalLeafId(leaf) || !id || id.includes(':')) {
-    return null
+    return skip('paneId')
   }
   const scope = makePaneKey(id, leaf)
   const entry = state.agentStatusByPaneKey.get(scope)
-  // Typing is judged by the host, which sees every client's keystrokes and no pointer reports;
-  // this is the `/clear` it last reported, which only times the pane: checked() re-reads it and
-  // applies the filters that depend on it (terminalHasConversation) before anything is shown.
+  // Typing is judged by the host (every client's keystrokes, no pointer reports). This is its last
+  // `/clear`, which only times the pane; checked() re-reads it before anything is shown.
   const hostClear = knownHostClear(pty)
   // Another device may have cleared before this one first saw the tab: time from the later.
   const boundary = typeof hostClear === 'number' ? Math.max(hostClear, tab.createdAt) : undefined
-  if (
-    // Only a slept pane; a running agent keeps a 'live' record for crash resume and may be idle.
-    slept(state.sleepingAgentSessionsByPaneKey[scope]) ||
-    !emptyDraft(scope) ||
-    deskDraftHeld(scope, pty)
-  ) {
-    return null
+  // Only a slept pane; a running agent keeps a 'live' record for crash resume and may be idle.
+  if (slept(state.sleepingAgentSessionsByPaneKey[scope])) {
+    return skip('slept')
   }
-  if (
-    entry &&
-    (entry.state !== 'done' ||
-      entry.restoredUnconfirmed ||
-      entry.interactivePrompt ||
-      entry.orchestration ||
-      entry.children?.length ||
-      entry.subagents?.length ||
-      entry.executionHost === 'shared')
-  ) {
-    return null
+  if (!emptyDraft(scope) || deskDraftHeld(scope, pty)) {
+    return skip('draft')
+  }
+  if (entry && (entry.state !== 'done' || entry.interactivePrompt)) {
+    return skip('busy')
+  }
+  if (entry?.restoredUnconfirmed) {
+    return skip('restored')
+  }
+  if (entry && (entry.orchestration || entry.children?.length || entry.subagents?.length)) {
+    return skip('team')
+  }
+  if (entry?.executionHost === 'shared') {
+    return skip('shared')
   }
   const remote = parseRemoteRuntimePtyId(pty)
   if (remote && !remote.environmentId) {
-    return null
+    return skip('host')
   }
   return {
     boundary,
@@ -183,63 +204,50 @@ function terminal(tab: Tab) {
   }
 }
 
-/** A terminal's agent shows a conversation since the host's last `/clear` (or ever, without one). */
-export function terminalHasConversation(c: Candidate, clearedAt: number | null): boolean {
-  const state = useAppStore.getState()
-  const { worktreeId } = c.item.location
-  const record = state.tabsByWorktree[worktreeId]?.find((t) => t.id === c.entity)
-  const entry = c.scope ? state.agentStatusByPaneKey.get(c.scope) : undefined
-  if (
-    entry &&
-    !entry.sessionBoundary &&
-    (clearedAt === null || (entry.evidenceObservedAt ?? entry.updatedAt) > clearedAt) &&
-    (entry.prompt || entry.lastAssistantMessage || entry.turnStartedAt)
-  ) {
-    return true
-  }
-  return (
-    clearedAt === null &&
-    Boolean(entry?.prompt || entry?.lastCompletedAssistantMessage || record?.restoredFromSession)
-  )
-}
-
 export function candidate(tab: Tab, now = Date.now()): Candidate | null {
   const state = useAppStore.getState()
   const kind = tab.contentType
-  if (
-    !load.hydrated ||
-    load.gaveUp ||
-    !state.workspaceSessionReady ||
-    tab.isPinned ||
-    (kind !== 'terminal' && kind !== 'agent-session') ||
-    !idleStart(tab.createdAt, undefined, now)
-  ) {
+  skipped = null
+  if (kind !== 'terminal' && kind !== 'agent-session') {
     return null
   }
+  // Another window weighs its own tabs; this one stays silent about them.
   const location = locationOf(tab)
   if (!location) {
     return null
   }
+  if (!load.hydrated || !state.workspaceSessionReady) {
+    return skip('loading')
+  }
+  if (load.gaveUp) {
+    return skip('drafts')
+  }
+  if (tab.isPinned) {
+    return skip('pinned')
+  }
+  if (!idleStart(tab.createdAt, undefined, now)) {
+    return skip('young')
+  }
   const info = kind === 'terminal' ? terminal(tab) : chat(tab)
-  if (
-    !info ||
-    location.host !== (info.environment ? toRuntimeExecutionHostId(info.environment) : 'local')
-  ) {
-    return null
+  if (!info) {
+    return skipped ? null : skip('chat')
+  }
+  if (location.host !== (info.environment ? toRuntimeExecutionHostId(info.environment) : 'local')) {
+    return skip('hostMismatch')
   }
   if (info.boundary === 0) {
-    return null
+    return skip('chat')
   }
   const since = idleStart(tab.createdAt, info.boundary, now)
   if (!since) {
-    return null
+    return skip(info.boundary ? 'recent' : 'young')
   }
   const revision = info.environment ? getRuntimeEnvironmentRevision(info.environment) : undefined
   const runtime = info.environment
     ? readRuntimeHostStatusEntry(info.environment)?.status?.runtimeId
     : undefined
   if (info.environment && !runtime) {
-    return null
+    return skip('offline')
   }
   const pty = 'pty' in info && typeof info.pty === 'string' ? info.pty : undefined
   const agent = 'agent' in info && typeof info.agent === 'string' ? info.agent : undefined

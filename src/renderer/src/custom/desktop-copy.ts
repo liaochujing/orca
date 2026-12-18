@@ -45,6 +45,7 @@ const entries = {
   idleRequested: ['已请求关闭', 'Close requested'],
   idleSkipped: ['跳过或未确认', 'Skipped or unconfirmed'],
   idleSaveFailed: ['未能保存自动关闭偏好', 'Could not save the auto-close preference'],
+  idleLeftOut: ['未列出', 'Not listed'],
   tab: ['标签', 'Tab'],
   findSession: [
     '搜索项目、会话标题、Agent 或最近消息',

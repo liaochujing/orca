@@ -9,6 +9,7 @@ import { useDeskCopy } from './desktop-copy'
 import { askWindow, deskWindows } from './desk-requests'
 import { autoCloseEnabled, setAutoClose, subscribeAutoClose } from './idle-auto'
 import { age } from './session-model'
+import { IdleSkipped, type SkippedRow } from './IdleSkipped'
 
 type Row = IdleSession & { number: number }
 async function listIdle() {
@@ -19,14 +20,26 @@ async function listIdle() {
       const result = await askWindow(win.key, { kind: 'idleList' }, 15000)
       if (!result || typeof result !== 'object' || !('idle' in result)) {
         failed = true
-        return []
+        return { items: [], skipped: [] }
       }
-      return result.idle
-        .filter((item) => item.location.key === win.key)
-        .map((item) => ({ ...item, number: index + 1 }))
+      const number = index + 1
+      return {
+        items: result.idle
+          .filter((item) => item.location.key === win.key)
+          .map((item) => ({ ...item, number })),
+        skipped: (result.skipped ?? [])
+          .filter((item) => item.location.key === win.key)
+          .map((item) => ({ ...item, number }))
+      }
     })
   )
-  return { items: lists.flat().sort((a, b) => a.since - b.since), failed }
+  return {
+    items: lists.flatMap((list) => list.items).sort((a, b) => a.since - b.since),
+    skipped: lists
+      .flatMap((list) => list.skipped)
+      .sort((a, b) => a.reason.localeCompare(b.reason) || a.number - b.number),
+    failed
+  }
 }
 
 export function IdleSessions({
@@ -41,7 +54,7 @@ export function IdleSessions({
   const word = useDeskCopy()
   const automatic = useSyncExternalStore(subscribeAutoClose, autoCloseEnabled)
   const [query, setQuery] = useState(search)
-  const [loaded, setLoaded] = useState<{ items: Row[]; failed: boolean }>()
+  const [loaded, setLoaded] = useState<{ items: Row[]; skipped: SkippedRow[]; failed: boolean }>()
   const [version, setVersion] = useState(0)
   const [batch, setBatch] = useState<Row[]>([])
   const [busy, setBusy] = useState(false)
@@ -62,7 +75,7 @@ export function IdleSessions({
       },
       () => {
         if (!stopped) {
-          setLoaded({ items: [], failed: true })
+          setLoaded({ items: [], skipped: [], failed: true })
         }
       }
     )
@@ -76,7 +89,7 @@ export function IdleSessions({
     setVersion((v) => v + 1)
   }
   const terms = query.trim().toLowerCase().split(/\s+/)
-  const rows = (loaded?.items ?? []).filter((row) => {
+  const matches = (row: Row | SkippedRow) => {
     const title = [
       row.location.title,
       row.project,
@@ -86,7 +99,9 @@ export function IdleSessions({
       .join(' ')
       .toLowerCase()
     return terms.every((t) => title.includes(t))
-  })
+  }
+  const rows = (loaded?.items ?? []).filter(matches)
+  const skipped = (loaded?.skipped ?? []).filter(matches)
   const eligible = rows.filter((row) => !row.guarded)
   async function close() {
     if (!batch.length || busy) {
@@ -195,6 +210,7 @@ export function IdleSessions({
           </p>
         )}
       </div>
+      <IdleSkipped rows={skipped} busy={busy} pick={pick} />
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
         {!batch.length ? (
           <Button

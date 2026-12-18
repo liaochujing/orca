@@ -49,6 +49,15 @@ export type IdleSession = {
   guarded: boolean
   identity: string
 }
+/** A terminal or chat of the window that the idle list leaves out, and the first rule that did. */
+export type IdleSkip = {
+  location: DeskLocation
+  project: string
+  kind: 'terminal' | 'agent-session'
+  reason: string
+  /** When the reason dates from a moment (the host's last typing). */
+  at?: number
+}
 export type DeskView = {
   tabs: DeskTab[]
   tasks: DeskTask[]
@@ -93,7 +102,7 @@ export type DeskAnswer =
   | DeskView
   | DeskLayoutInfo
   | { exchange: ExchangeResult }
-  | { idle: IdleSession[] }
+  | { idle: IdleSession[]; skipped?: IdleSkip[] }
 export type DeskMessage =
   | { id: string; query: DeskQuery; expiresAt: number }
   | { id: string; answer: DeskAnswer }

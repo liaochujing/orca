@@ -10,7 +10,7 @@ const pending = new Map<string, { from: string; resolve: (value: DeskAnswer | nu
 async function executeDeskQuery(query: DeskQuery, from = currentWindowKey()): Promise<DeskAnswer> {
   switch (query.kind) {
     case 'idleList':
-      return { idle: await (await import('./idle-sessions')).idleSessions() }
+      return (await import('./idle-sessions')).idleSessions()
     case 'closeIdle':
       return (await import('./idle-sessions')).closeIdle(query.item, false)
     case 'exchange':

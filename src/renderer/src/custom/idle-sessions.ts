@@ -14,16 +14,24 @@ import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-t
 import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
 import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { RuntimeMobileSessionTabCloseResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { IdleSession } from '../../../shared/window-ownership/desktop-tools'
+import type { IdleSession, IdleSkip } from '../../../shared/window-ownership/desktop-tools'
 import { desktopLiteAvailable } from './desktop-lite'
-import { candidate, terminalHasConversation, type Candidate } from './idle-candidates'
+import { candidate, lastIdleSkip, type Candidate } from './idle-candidates'
+import { terminalConversation } from './idle-conversation'
+import type { IdleSkipReason } from './idle-skip'
+import { locationOf } from './desk-navigation'
+import { deskProject } from './desk-workspace'
 import { processAllowsClose } from './idle-state'
 import { deskPanelOpen } from './DeskPanel'
 
 const closing = new Set<string>()
-function rebuild(item: IdleSession) {
+function tabOf(item: IdleSession) {
   const { worktreeId, tabId } = item.location
-  const tab = useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
+  return useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
+}
+
+function rebuild(item: IdleSession) {
+  const tab = tabOf(item)
   return (tab && candidate(tab)) || null
 }
 
@@ -32,32 +40,61 @@ function current(item: IdleSession) {
   return latest?.item.identity === item.identity ? latest : null
 }
 
-async function checked(c: Candidate, automatic: boolean): Promise<IdleSession | null> {
+type Miss = (reason: IdleSkipReason, at?: number) => void
+
+async function checked(
+  c: Candidate,
+  automatic: boolean,
+  miss: Miss = () => {}
+): Promise<IdleSession | null> {
   const { item, pty } = c
   if (automatic && item.visible) {
     return null
   }
   if (item.kind === 'agent-session') {
     // The status feed confirms turns but cannot attest to the absence of a remote viewer.
-    return (await confirmChat(c, automatic)) ? item : null
+    if (await confirmChat(c, automatic)) {
+      return item
+    }
+    miss('chat')
+    return null
   }
   if (!pty) {
+    miss('noPty')
     return null
   }
   const proof = await attention({ ...c, pty, worktreeId: item.location.worktreeId })
   const facts = hostInputFacts(proof)
-  if (!proof || typeof proof.shownRemotely !== 'boolean' || !facts) {
+  if (!proof) {
+    miss('unreachable')
+    return null
+  }
+  if (typeof proof.shownRemotely !== 'boolean' || !facts) {
+    miss('oldHost')
     return null
   }
   // The pane was timed from the `/clear` the list knew; a first or different answer re-times it.
   const fresh = rememberHostClear(pty, facts) ? rebuild(item) : c
-  if (
-    !fresh ||
-    fresh.pty !== pty ||
-    fresh.hostClear !== facts.clearedAt ||
-    !hostSaysUntouched(facts) ||
-    terminalHasConversation(fresh, facts.clearedAt)
-  ) {
+  if (!fresh) {
+    // A closed tab never reached candidate(): what lastIdleSkip holds is another tab's.
+    miss((tabOf(item) && lastIdleSkip()) || 'changed')
+    return null
+  }
+  if (fresh.pty !== pty || fresh.hostClear !== facts.clearedAt) {
+    miss('changed')
+    return null
+  }
+  if (!hostSaysUntouched(facts)) {
+    if (facts.typedInputAt === null) {
+      miss('unsure')
+    } else {
+      miss('typed', facts.typedInputAt)
+    }
+    return null
+  }
+  const conversation = terminalConversation(fresh, facts.clearedAt)
+  if (conversation) {
+    miss(conversation)
     return null
   }
   if (proof.shownRemotely) {
@@ -66,7 +103,7 @@ async function checked(c: Candidate, automatic: boolean): Promise<IdleSession | 
   return fresh.item
 }
 
-function candidates() {
+function candidates(skipped?: IdleSkip[]) {
   if (!desktopLiteAvailable) {
     return []
   }
@@ -75,31 +112,48 @@ function candidates() {
   for (const tabs of Object.values(useAppStore.getState().unifiedTabsByWorktree)) {
     for (const tab of tabs ?? []) {
       const c = candidate(tab, now)
+      const reason = lastIdleSkip()
       if (c) {
         list.push(c)
+      } else if (skipped && reason) {
+        const location = locationOf(tab)
+        if (location && (tab.contentType === 'terminal' || tab.contentType === 'agent-session')) {
+          const project = deskProject(tab.worktreeId)
+          skipped.push({ location, project, kind: tab.contentType, reason })
+        }
       }
     }
   }
   return list
 }
 
-export async function idleSessions(): Promise<IdleSession[]> {
-  const items: IdleSession[] = []
-  const todo = candidates()
+/** This window's idle terminals and chats, and why each of its others is left out. */
+export async function idleSessions(): Promise<{ idle: IdleSession[]; skipped: IdleSkip[] }> {
+  const idle: IdleSession[] = []
+  const skipped: IdleSkip[] = []
+  const todo = candidates(skipped)
   const worker = async () => {
     while (todo.length) {
       const next = todo.pop()
       if (!next) {
         break
       }
-      const item = await checked(next, false).catch(() => null)
+      const { location, project, kind } = next.item
+      const miss: Miss = (reason, at) =>
+        skipped.push({ location, project, kind, reason, ...(at ? { at } : {}) })
+      const item = await checked(next, false, miss).catch(() => {
+        miss('unreachable')
+        return null
+      })
       if (item && current(item)) {
-        items.push(item)
+        idle.push(item)
+      } else if (item) {
+        miss('changed')
       }
     }
   }
   await Promise.all([worker(), worker()])
-  return items
+  return { idle, skipped }
 }
 
 // Any input this window saw (pointer included) while a close is being checked calls it off.
