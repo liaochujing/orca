@@ -25,6 +25,8 @@ import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
+import { endSidebarDropHint, updateSidebarDropHint } from '@/custom/desk-drop-hint'
+import { groupHeaderDrag } from '@/custom/desk-drop-projects'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
 
@@ -132,6 +134,7 @@ export function useProjectGroupHeaderDrag({
 
   const endDrag = useCallback(
     (commit: boolean) => {
+      endSidebarDropHint(null)
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -246,8 +249,15 @@ export function useProjectGroupHeaderDrag({
         refreshHeaderRects()
         applyDrop(session.groupId, computeDrop(event.clientY))
         ensureAutoscroll()
+        if (windowDropRef.current && !floatingPreview) {
+          updateSidebarDropHint(
+            event,
+            groupHeaderDrag(session.groupId, session.rootProjectHeaderHostId)
+          )
+        }
       },
       onEnd: (commit, event) => {
+        endSidebarDropHint(commit ? event : null)
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && windowDropRef.current?.(event, session.groupId)
         endDrag(commit && !moved)
@@ -269,7 +279,8 @@ export function useProjectGroupHeaderDrag({
     endDrag,
     ensureAutoscroll,
     refreshHeaderRects,
-    sessionArmed
+    sessionArmed,
+    floatingPreview
   ])
 
   useHeaderDragBodyCursor(state.draggingGroupId !== null)

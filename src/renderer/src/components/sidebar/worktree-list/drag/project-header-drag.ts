@@ -26,6 +26,8 @@ import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import { dropProjectOutsideWindow } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { endSidebarDropHint, updateSidebarDropHint } from '@/custom/desk-drop-hint'
+import { repoHeaderDrag } from '@/custom/desk-drop-projects'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
 
@@ -134,6 +136,7 @@ export function useRepoHeaderDrag({
 
   const endDrag = useCallback(
     (commit: boolean) => {
+      endSidebarDropHint(null)
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -251,8 +254,10 @@ export function useRepoHeaderDrag({
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
+        updateSidebarDropHint(e, repoHeaderDrag(session.repo))
       },
       onEnd: (commit, event) => {
+        endSidebarDropHint(commit ? event : null)
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
         endDrag(commit && !moved)

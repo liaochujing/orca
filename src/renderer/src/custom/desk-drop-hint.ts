@@ -5,11 +5,20 @@ import type { DraggedWorktreeCopies } from '@/components/sidebar/worktree-list/d
 import type { WindowClaim } from '../../../shared/window-ownership/window-claims'
 import type { DropHint } from '../../../shared/window-ownership/desktop-tools'
 import { dropVerdict, type DropVerdict } from './desk-drop'
+import { headerVerdict } from './desk-drop-headers'
+import type { HeaderDrag } from './desk-drop-projects'
 import { dropCopy } from './desk-drop-copy'
 import { tellWindow } from './desk-requests'
 
-// While a sidebar card is dragged outside its window, ask which Orca window is under the pointer and
-// say what a release there does: a frame over that window, and a pill in the window it came from.
+// While a sidebar card or project header is dragged outside its window, ask which Orca window is
+// under the pointer and say what a release there does: a frame over that window, and a pill in the
+// window it came from.
+type DragSource = DraggedWorktreeCopies | HeaderDrag
+
+function isHeaderDrag(source: DragSource): source is HeaderDrag {
+  return !Array.isArray(source)
+}
+
 const REFRESH_MS = 120
 // A pointer held still sends no moves; refresh so the target's overlay outlives its expiry.
 const KEEPALIVE_MS = 500
@@ -24,7 +33,7 @@ const RGB: Record<DropHint['tone'], string> = {
 type Point = { clientX: number; clientY: number; screenX: number; screenY: number }
 type Decision = ReturnType<typeof classifyWindowDropRelease>
 
-let latest: { point: Point; copies: DraggedWorktreeCopies } | null = null
+let latest: { point: Point; copies: DragSource } | null = null
 let cached: { copies: DraggedWorktreeCopies; claims: readonly WindowClaim[] } | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let lastRun = 0
@@ -138,7 +147,14 @@ async function run(): Promise<void> {
   if (drag !== generation || lookup !== lookups) {
     return
   }
-  apply(dropVerdict(claimsOf(current.copies), target, decision), target)
+  const source = current.copies
+  apply(
+    isHeaderDrag(source)
+      ? (headerVerdict(source, target, decision) ??
+          dropVerdict('project' in source ? [source.project] : [], target, decision))
+      : dropVerdict(claimsOf(source), target, decision),
+    target
+  )
   verdictPoint = current.point
   verdictAt = performance.now()
   if (timer === undefined) {
@@ -146,8 +162,8 @@ async function run(): Promise<void> {
   }
 }
 
-/** Called on every move of an active sidebar card drag. */
-export function updateSidebarDropHint(event: PointerEvent, copies: DraggedWorktreeCopies): void {
+/** Called on every move of an active sidebar card or project header drag. */
+export function updateSidebarDropHint(event: PointerEvent, copies: DragSource): void {
   if (!window.api?.ownership?.dropTarget || event.pointerType === 'touch') {
     return
   }

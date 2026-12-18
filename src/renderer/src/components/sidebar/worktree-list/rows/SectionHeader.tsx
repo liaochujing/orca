@@ -118,14 +118,15 @@ export function renderWorktreeSectionHeaderRow(
         ? rootProjectHeaderCount > 1
         : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1))
   )
+  const groupDragFloor = window.api?.ownership?.dropTarget ? 0 : 1 // Custom: a lone group drags out
   const isDraggableProjectGroupHeader = Boolean(
     headerDrag.canReorderProjectGroupHeaders &&
     projectGroupDragIdForHeader &&
     projectGroupHeaderBucketKey &&
     (rootProjectHeaderCount !== undefined
-      ? rootProjectHeaderCount > 1
+      ? rootProjectHeaderCount > groupDragFloor
       : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
-          0) > 1)
+          0) > groupDragFloor)
   )
   const isDraggingThis =
     headerDrag.canReorderRepoHeaders &&

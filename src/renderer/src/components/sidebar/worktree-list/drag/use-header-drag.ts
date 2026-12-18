@@ -10,6 +10,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { Row, WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { dropProjectGroupOutsideWindow } from '@/custom/desk-drop-headers'
 import type { RenderRow } from '../listing/render-row'
 import {
   getProjectGroupHeaderSectionEndByGroupId,
@@ -250,6 +251,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     getScrollContainer: () => scrollRef.current
   })
   const projectGroupDrag = useProjectGroupHeaderDrag({
+    onWindowDrop: dropProjectGroupOutsideWindow,
     sidebarProjectGroupHeaderIdsByBucket,
     projectGroupById: projectGroupByIdForHeaderDrag,
     onCommitProjectGroupTabOrder: commitProjectGroupHeaderOrder,

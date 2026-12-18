@@ -9,6 +9,22 @@ const entries = {
   ],
   dropJoin: ['松开：放到这个窗口', 'Release to move here'],
   dropBack: ['松开：放回这个窗口', 'Release to move back here'],
+  dropJoinProject: [
+    '松开：把这个项目的工作区都放到这个窗口',
+    "Release to move this project's workspaces here"
+  ],
+  dropAlreadyThere: [
+    '这个项目的工作区都已在这个窗口',
+    "This project's workspaces are already here"
+  ],
+  dropGroupNoWindow: [
+    '项目组不能单独开新窗口，请拖到副屏的工作区窗口上',
+    'A project group cannot open a window of its own. Drop it on a secondary workspace window.'
+  ],
+  dropGroupNothing: [
+    '这个项目组的工作区都不在这个窗口，松开不会移动',
+    "None of this group's workspaces are in this window, so nothing will move."
+  ],
   dropNewWindow: ['松开：在新窗口中打开', 'Release to open in a new window'],
   dropFurther: [
     '离窗口边缘太近，松开会取消。再往外拖一点，或拖到另一个 Orca 窗口上',

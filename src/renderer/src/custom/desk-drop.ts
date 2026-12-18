@@ -143,7 +143,7 @@ export function moveSidebarClaims(
 }
 
 // Dragging a secondary window's last cards away closes it by choice; do not offer it back.
-function noteEmptiedByChoice(claims: readonly WindowClaim[]): void {
+export function noteEmptiedByChoice(claims: readonly WindowClaim[]): void {
   const key = currentWindowKey()
   const held = getWindowOwnershipSnapshot()
     .claims.find((entry) => entry.windowKey === key)
@@ -199,7 +199,7 @@ export function dropVerdict(
 }
 
 // Main seeds the view only of a window it opens; an open one keeps its workspace until told.
-async function claimAndShow(
+export async function claimAndShow(
   claims: readonly WorkspaceWindowClaim[],
   target: string,
   dropPoint: WindowDropPoint

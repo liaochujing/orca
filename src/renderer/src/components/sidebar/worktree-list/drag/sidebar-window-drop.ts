@@ -14,6 +14,7 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import type { WindowDropPoint } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 import { moveSidebarClaims } from '@/custom/desk-drop'
+import { moveProjectHeader } from '@/custom/desk-drop-headers'
 
 // Custom desk-drop keeps upstream's new-window and way-back rules and adds joining another window.
 function moveClaims(
@@ -26,8 +27,8 @@ function moveClaims(
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
   return dropOutsideWindow(event, (target, point) =>
-    moveClaims(
-      [{ kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id }],
+    moveProjectHeader(
+      { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id },
       target,
       point
     )
