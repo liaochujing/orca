@@ -3,7 +3,6 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import {
-  filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
   filterRowsForProjectWindow,
   scopeFolderWorkspacesForProjectWindow,
@@ -16,6 +15,7 @@ import { useSidebarSectionRows } from './use-section-rows'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
 import { useOrderHeldWhileEngaged } from './use-order-hold'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
+import { scopedWindowCollapse } from '@/custom/scoped-window-collapse'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const {
@@ -125,7 +125,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const effectiveCollapsedGroups = useMemo(
     () =>
       projectWindowScope
-        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups)
+        ? scopedWindowCollapse(projectWindowScope, args.collapsedGroups) // Custom: UX-32
         : args.collapsedGroups,
     [args.collapsedGroups, projectWindowScope]
   )
